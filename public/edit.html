@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Arrange</title>
+    <link rel="stylesheet" href="/css/screen.css" />
+  </head>
+  <body class="editing">
+    <div class="editor-bar">
+      <button id="add" type="button">Add</button>
+      <div id="add-menu" class="add-menu" hidden>
+        <button type="button" data-add="clock">Clock</button>
+        <button type="button" data-add="date">Date</button>
+        <button type="button" data-add="indoor">Indoor temperature</button>
+        <button type="button" data-add="weather">Weather strip</button>
+        <button type="button" data-add="photos">Photo field</button>
+      </div>
+      <div class="orient" role="group" aria-label="Which layout to edit">
+        <button id="orient-portrait" type="button">Portrait</button>
+        <button id="orient-landscape" type="button">Landscape</button>
+      </div>
+      <span id="save-state" class="save-state"></span>
+      <a id="done" class="done" href="/">Done</a>
+    </div>
+    <div id="stage-wrap">
+      <div id="stage">
+        <div id="board"></div>
+        <p id="banner" class="banner" hidden>Weather isn't updating</p>
+        <p id="message" class="message" hidden></p>
+      </div>
+    </div>
+    <section id="options" class="options" hidden></section>
+    <script src="/js/screen.js" type="module"></script>
+  </body>
+</html>

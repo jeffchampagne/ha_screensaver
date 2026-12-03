@@ -105,6 +105,20 @@ test("the stand-in album produces a single and a multi frame on each tablet", ()
   }
 });
 
+test("a caller can replace the type bands the faces avoid", () => {
+  const photo = {
+    id: "corner",
+    width: 1920,
+    height: 1080,
+    faces: [{ x: 0.02, y: 0.02, w: 0.1, h: 0.1 }],
+  };
+  const blocked = pickFrame([photo], LANDSCAPE);
+  const open = pickFrame([photo], { ...LANDSCAPE, reserved: [] });
+  assert.equal(blocked.fit, "mat");
+  assert.notEqual(open.fit, "mat");
+  assert.equal(open.cells[0].fit, "cover");
+});
+
 test("a face at the edge shifts the crop instead of being cut", () => {
   const frame = pickFrame(
     [

@@ -10,7 +10,9 @@ With no Immich key and no Home Assistant token, the page runs in demo mode: an A
 node src/server.js
 ```
 
-Open http://127.0.0.1:8787/ . Setup is http://127.0.0.1:8787/setup . `?tablet=kitchen` keeps a separate album, interval, and forecast for that name. The bare address uses the shared profile.
+Open http://127.0.0.1:8787/ . Setup is http://127.0.0.1:8787/setup . Arrange is http://127.0.0.1:8787/edit . `?tablet=kitchen` keeps a separate album, interval, forecast, and layout for that name. The bare address uses the shared profile.
+
+The editor drags the clock, date, indoor temperature, weather strip, and photo fields, and resizes them from the corners. Each element has an edit button and a delete button. Add inserts another one of those same elements. Portrait and landscape are stored separately in `data/settings.json` with the other slideshow settings, so a reboot keeps the layout.
 
 ```bash
 npm test

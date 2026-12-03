@@ -10,6 +10,8 @@ const profileNote = document.getElementById("profile-note");
 const done = document.getElementById("done");
 
 done.href = `/${query}`;
+const arrange = document.getElementById("arrange");
+if (arrange) arrange.href = `/edit${query}`;
 
 const INTERVALS = [
   [10, "10s"],

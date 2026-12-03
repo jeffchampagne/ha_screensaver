@@ -4,63 +4,112 @@ const params = new URLSearchParams(location.search);
 const tablet = params.get("tablet");
 const pinned = params.has("frame") ? Number(params.get("frame")) : null;
 const query = tablet ? `?tablet=${encodeURIComponent(tablet)}` : "";
+const editing = location.pathname === "/edit";
 
-const layerA = document.getElementById("layer-a");
-const layerB = document.getElementById("layer-b");
-const hm = document.getElementById("hm");
-const ampm = document.getElementById("ampm");
-const dateEl = document.getElementById("date");
-const indoorEl = document.getElementById("indoor");
+const stage = document.getElementById("stage");
+const board = document.getElementById("board");
 const banner = document.getElementById("banner");
-const weatherEl = document.getElementById("weather");
-const nowEl = document.getElementById("now");
-const daysEl = document.getElementById("days");
-const factsEl = document.getElementById("facts");
 const messageEl = document.getElementById("message");
 const corner = document.getElementById("corner");
 const setupLink = document.getElementById("setup-link");
+const editLink = document.getElementById("edit-link");
+const options = document.getElementById("options");
+const saveState = document.getElementById("save-state");
+const addMenu = document.getElementById("add-menu");
 
-setupLink.href = `/setup${query}`;
+if (setupLink) setupLink.href = `/setup${query}`;
+if (editLink) editLink.href = `/edit${query}`;
+const done = document.getElementById("done");
+if (done) done.href = `/${query}`;
+
+const LABELS = {
+  clock: "Clock",
+  date: "Date",
+  indoor: "Indoor temperature",
+  weather: "Weather strip",
+  photos: "Photo field",
+};
+
+const HELP = {
+  clock: "Twelve-hour time matches the tablets. Twenty-four-hour drops AM and PM.",
+  date: "The date uses New York time, on its own so it can sit apart from the clock.",
+  indoor: "The indoor temperature. The word Indoor can sit with the number.",
+  weather: "The current temperature, the forecast, and the line for sunset, moon, wind, and humidity.",
+  photos: "Pictures from the album fill this box. Another photo field plays the same album, one slide later.",
+};
+
+const PRESET = {
+  clock: { w: 0.42, h: 0.12, hour12: true },
+  date: { w: 0.5, h: 0.06, style: "long" },
+  indoor: { w: 0.28, h: 0.1, label: false },
+  weather: { w: 0.92, h: 0.28, facts: true },
+  photos: { w: 0.46, h: 0.36, scrim: true },
+};
+
+const MIN_W = 0.08;
+const MIN_H = 0.04;
 
 let state = null;
-let queue = [];
-let seed = 1;
-let cursor = 0;
-let showing = 0;
-let front = layerA;
-let back = layerB;
+let layout = null;
+let elements = [];
+let fields = [];
+let fieldById = new Map();
+let customLayout = false;
+let forced = editing ? (window.innerHeight >= window.innerWidth ? "portrait" : "landscape") : null;
+let selectedId = null;
+let generation = 0;
 let timer = null;
-let advance = true;
 let failed = new Set();
-let seenFrame = false;
-let loading = false;
+let saveChain = Promise.resolve();
 
 function orientation() {
+  if (forced) return forced;
   return window.innerHeight >= window.innerWidth ? "portrait" : "landscape";
+}
+
+function applyTypeScale() {
+  const width = stage.clientWidth || window.innerWidth;
+  const portrait = orientation() === "portrait";
+  const px = (fraction) => `${(fraction / 100) * width}px`;
+  const values = portrait
+    ? { time: 15.6, indoor: 12.4, date: 3.55, now: 8.6, feels: 2.55, "day-name": 2.7, "day-icon": 4.4, precip: 2.45, high: 3.15, low: 2.7, fact: 2.35, "fact-label": 1.55 }
+    : { time: 5, indoor: 4.5, date: 1.35, now: 3.35, feels: 1.05, "day-name": 1.15, "day-icon": 2.3, precip: 1.05, high: 1.45, low: 1.25, fact: 1.2, "fact-label": 0.78 };
+  for (const [name, fraction] of Object.entries(values)) {
+    stage.style.setProperty(`--${name}`, px(fraction));
+  }
+}
+
+function sizeStage() {
+  document.body.dataset.shape = orientation();
+  if (!editing) {
+    stage.style.width = "";
+    stage.style.height = "";
+    applyTypeScale();
+    return;
+  }
+  const wrap = document.getElementById("stage-wrap");
+  const portrait = orientation() === "portrait";
+  const aspect = portrait ? 768 / 1366 : 1920 / 1080;
+  const maxW = wrap.clientWidth;
+  const maxH = wrap.clientHeight;
+  if (maxW < 20 || maxH < 20) return;
+  let width = maxW;
+  let height = width / aspect;
+  if (height > maxH) {
+    height = maxH;
+    width = height * aspect;
+  }
+  stage.style.width = `${Math.floor(width)}px`;
+  stage.style.height = `${Math.floor(height)}px`;
+  applyTypeScale();
 }
 
 function applyOrientation() {
   document.documentElement.dataset.orientation = orientation();
-}
-
-function clock() {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }).formatToParts(new Date());
-  const hour = parts.find((part) => part.type === "hour")?.value || "";
-  const minute = parts.find((part) => part.type === "minute")?.value || "";
-  const period = (parts.find((part) => part.type === "dayPeriod")?.value || "").toUpperCase();
-  hm.textContent = `${hour}:${minute}`;
-  ampm.textContent = period;
-  dateEl.textContent = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  }).format(new Date());
+  if (layout) elements = layout[orientation()];
+  sizeStage();
+  document.getElementById("orient-portrait")?.classList.toggle("selected", orientation() === "portrait");
+  document.getElementById("orient-landscape")?.classList.toggle("selected", orientation() === "landscape");
 }
 
 function forecastCount() {
@@ -69,60 +118,26 @@ function forecastCount() {
   return orientation() === "portrait" ? lengths.portrait || 4 : lengths.landscape || 5;
 }
 
-function renderReading(reading) {
-  if (!reading) return;
-  if (reading.indoor == null) {
-    indoorEl.hidden = true;
-  } else {
-    indoorEl.hidden = false;
-    indoorEl.textContent = `${reading.indoor}°`;
-  }
-  banner.hidden = !reading.stale;
-
-  const days = (reading.forecast || []).slice(0, forecastCount());
-  const hasWeather = reading.now || days.length || reading.sunset || reading.moon;
-  weatherEl.hidden = !hasWeather;
-  nowEl.innerHTML = "";
-  daysEl.innerHTML = "";
-  factsEl.innerHTML = "";
-  if (reading.now) {
-    const feels = reading.now.feelsLike == null ? "" : `<div class="now-feels">Feels like ${reading.now.feelsLike}</div>`;
-    const label = reading.now.label ? `<div class="now-cond">${reading.now.label}</div>` : "";
-    const temp = reading.now.temperature == null ? "" : `<span class="now-temp">${reading.now.temperature}°</span>`;
-    nowEl.innerHTML = `<div class="now-top">${temp}<span class="now-icon">${weatherIcon(reading.now.condition)}</span></div>${feels}${label}`;
-  }
-  for (const day of days) {
-    const precip = day.precip == null ? "" : `<div class="day-precip">${day.precip}%</div>`;
-    const high = day.high == null ? "" : `<div class="day-high">${day.high}°</div>`;
-    const low = day.low == null ? "" : `<div class="day-low">${day.low}°</div>`;
-    const node = document.createElement("div");
-    node.className = "day";
-    node.innerHTML = `<div class="day-name">${day.name}</div><div class="day-icon">${weatherIcon(day.condition)}</div>${precip}${high}${low}`;
-    daysEl.appendChild(node);
-  }
-  const facts = [
-    ["Sunset", reading.sunset],
-    ["Moon", reading.moon],
-    ["Wind", reading.now?.wind || null],
-    ["Humidity", reading.now?.humidity == null ? null : `${reading.now.humidity}%`],
-  ].filter(([, value]) => value);
-  for (const [label, value] of facts) {
-    const node = document.createElement("div");
-    node.className = "fact";
-    node.innerHTML = `<span class="k">${label}</span><span class="v">${value}</span>`;
-    factsEl.appendChild(node);
-  }
-  fitWeather();
+function formatClock(hour12) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12,
+  }).formatToParts(new Date());
+  const hour = parts.find((part) => part.type === "hour")?.value || "";
+  const minute = parts.find((part) => part.type === "minute")?.value || "";
+  const period = hour12 ? (parts.find((part) => part.type === "dayPeriod")?.value || "").toUpperCase() : "";
+  return { hour, minute, period };
 }
 
-function fitWeather() {
-  weatherEl.style.transform = "";
-  if (weatherEl.hidden) return;
-  const limit = weatherEl.clientHeight;
-  const needed = weatherEl.scrollHeight;
-  if (needed <= limit + 1) return;
-  const scale = Math.max(0.68, limit / needed);
-  weatherEl.style.transform = `scale(${scale})`;
+function formatDate(style) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    weekday: style === "short" ? "short" : "long",
+    month: style === "short" ? "short" : "long",
+    day: "numeric",
+  }).format(new Date());
 }
 
 function showMessage(text) {
@@ -135,173 +150,776 @@ function showMessage(text) {
   messageEl.textContent = text;
 }
 
-function paintCells(layer, frame) {
-  layer.innerHTML = "";
-  layer.classList.toggle("multi", frame.cells.length > 1);
-  const gap = frame.cells.length > 1 ? 0.003 : 0;
-  for (const cell of frame.cells) {
-    const node = document.createElement("div");
-    node.className = "cell";
-    node.style.left = `${(cell.x + gap) * 100}%`;
-    node.style.top = `${(cell.y + gap) * 100}%`;
-    node.style.width = `${Math.max(0, cell.w - gap * 2) * 100}%`;
-    node.style.height = `${Math.max(0, cell.h - gap * 2) * 100}%`;
-    const image = document.createElement("img");
-    image.alt = "";
-    image.style.objectFit = cell.fit === "contain" ? "contain" : "cover";
-    image.style.objectPosition = `${cell.panX * 100}% ${cell.panY * 100}%`;
-    image.src = cell.url;
-    node.appendChild(image);
-    layer.appendChild(node);
+function baseElement(type) {
+  return (state?.defaults?.[orientation()] || []).find((item) => item.type === type) || null;
+}
+
+function scaleWidget(widget, element) {
+  const base = baseElement(element.type);
+  const scale = base ? Math.max(0.35, Math.min(element.w / base.w, element.h / base.h)) : 1;
+  if (element.type === "weather") {
+    const wrap = widget.querySelector(".weather-wrap");
+    if (!wrap) return;
+    wrap.style.transform = "";
+    const needed = wrap.scrollHeight || widget.clientHeight;
+    const limit = widget.clientHeight || needed;
+    let next = scale;
+    if (needed * next > limit + 1) next = Math.max(0.45, limit / needed);
+    wrap.style.transformOrigin = "bottom left";
+    wrap.style.transform = Math.abs(next - 1) < 0.03 ? "" : `scale(${next})`;
+    return;
   }
-  return [...layer.querySelectorAll("img")];
+  const type = widget.querySelector(".scale-type");
+  if (!type) return;
+  const token = element.type === "clock" ? "--time" : element.type === "date" ? "--date" : "--indoor";
+  type.style.fontSize = `calc(var(${token}) * ${scale.toFixed(3)})`;
 }
 
-function waitImages(images) {
-  return Promise.all(
-    images.map(
-      (image) =>
-        new Promise((resolve) => {
-          if (image.complete && image.naturalWidth > 0) {
-            resolve(true);
-            return;
-          }
-          image.addEventListener("load", () => resolve(true), { once: true });
-          image.addEventListener("error", () => resolve(false), { once: true });
-        }),
-    ),
-  );
-}
-
-async function present(frame, animate) {
-  const images = paintCells(back, frame);
-  const results = await waitImages(images);
-  if (results.some((ok) => !ok)) {
-    for (const cell of frame.cells) {
-      const image = [...back.querySelectorAll("img")].find((node) => node.src.includes(cell.photoId) || node.getAttribute("src") === cell.url);
-      if (image && image.naturalWidth === 0) failed.add(cell.photoId);
+function fillText(widget, element) {
+  if (element.type === "clock") {
+    const clock = formatClock(element.hour12 !== false);
+    widget.querySelector(".hm").textContent = `${clock.hour}:${clock.minute}`;
+    const period = widget.querySelector(".ampm");
+    period.textContent = clock.period;
+    period.hidden = !clock.period;
+  }
+  if (element.type === "date") {
+    widget.querySelector(".date").textContent = formatDate(element.style);
+  }
+  if (element.type === "indoor") {
+    const node = widget.querySelector(".indoor");
+    const reading = state?.reading;
+    if (reading?.indoor == null) {
+      node.hidden = !editing;
+      node.textContent = editing ? "Indoor" : "";
+    } else {
+      node.hidden = false;
+      node.textContent = element.label ? `Indoor ${reading.indoor}°` : `${reading.indoor}°`;
     }
-    frame.cells.forEach((cell, index) => {
-      if (!results[index]) failed.add(cell.photoId);
-    });
-    back.innerHTML = "";
-    return false;
-  }
-  if (animate && seenFrame) back.classList.add("fade");
-  else back.classList.remove("fade");
-  back.classList.add("on");
-  front.classList.remove("on");
-  [front, back] = [back, front];
-  seenFrame = true;
-  showMessage("");
-  return true;
-}
-
-function markReady() {
-  if (hm.textContent && hm.textContent !== "–:–") {
-    document.documentElement.dataset.ready = "1";
   }
 }
 
-async function fetchFrames(count) {
-  const skip = [...failed].join(",");
-  const url = `/api/frames${query}${query ? "&" : "?"}width=${window.innerWidth}&height=${window.innerHeight}&seed=${seed}&cursor=${cursor}&count=${count}${skip ? `&skip=${encodeURIComponent(skip)}` : ""}`;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("frames");
-  return response.json();
-}
-
-async function fillQueue() {
-  if (loading) return;
-  loading = true;
-  try {
-    const page = await fetchFrames(pinned == null ? 10 : Math.max(10, pinned + 1));
-    seed = page.seed || seed;
-    cursor = page.cursor || 0;
-    if (page.needsSetup && pinned == null) {
-      location.replace(`/setup${query}`);
-      return;
-    }
-    if (page.empty) {
-      showMessage("No photos in this album.");
-      markReady();
-      return;
-    }
-    if (page.failed && !seenFrame) {
-      showMessage("Photos didn't load.");
-      markReady();
-      return;
-    }
-    queue.push(...(page.frames || []));
-  } catch {
-    if (!seenFrame) {
-      showMessage("Photos didn't load.");
-      markReady();
-    }
-  } finally {
-    loading = false;
-  }
-}
-
-async function step(animate) {
-  if (!queue.length) await fillQueue();
-  if (!queue.length) return;
-  const index = pinned == null ? 0 : Math.min(pinned, queue.length - 1);
-  const frame = pinned == null ? queue[0] : queue[index];
-  const ok = await present(frame, animate);
-  if (pinned == null) queue.shift();
-  if (!ok) {
-    if (pinned == null && queue.length) {
-      await step(false);
-      return;
-    }
-    if (!seenFrame) {
-      showMessage("Photos didn't load.");
-      markReady();
+function fillWeather(widget, element) {
+  const wrap = widget.querySelector(".weather-wrap");
+  const nowEl = widget.querySelector(".now");
+  const daysEl = widget.querySelector(".days");
+  const factsEl = widget.querySelector(".facts");
+  const reading = state?.reading;
+  const days = (reading?.forecast || []).slice(0, forecastCount());
+  const hasWeather = Boolean(reading && (reading.now || days.length || reading.sunset || reading.moon));
+  wrap.classList.toggle("no-facts", element.facts === false);
+  if (!hasWeather) {
+    wrap.hidden = !editing;
+    if (editing) {
+      nowEl.textContent = "Weather";
+      daysEl.replaceChildren();
+      factsEl.replaceChildren();
     }
     return;
   }
+  wrap.hidden = false;
+  nowEl.replaceChildren();
+  daysEl.replaceChildren();
+  factsEl.replaceChildren();
+  if (reading.now) {
+    const top = document.createElement("div");
+    top.className = "now-top";
+    if (reading.now.temperature != null) {
+      const temp = document.createElement("span");
+      temp.className = "now-temp";
+      temp.textContent = `${reading.now.temperature}°`;
+      top.append(temp);
+    }
+    const icon = document.createElement("span");
+    icon.className = "now-icon";
+    icon.innerHTML = weatherIcon(reading.now.condition);
+    top.append(icon);
+    nowEl.append(top);
+    if (reading.now.feelsLike != null) {
+      const feels = document.createElement("div");
+      feels.className = "now-feels";
+      feels.textContent = `Feels like ${reading.now.feelsLike}`;
+      nowEl.append(feels);
+    }
+    if (reading.now.label) {
+      const label = document.createElement("div");
+      label.className = "now-cond";
+      label.textContent = reading.now.label;
+      nowEl.append(label);
+    }
+  }
+  for (const day of days) {
+    const node = document.createElement("div");
+    node.className = "day";
+    const name = document.createElement("div");
+    name.className = "day-name";
+    name.textContent = day.name;
+    const icon = document.createElement("div");
+    icon.className = "day-icon";
+    icon.innerHTML = weatherIcon(day.condition);
+    node.append(name, icon);
+    if (day.precip != null) appendLine(node, "day-precip", `${day.precip}%`);
+    if (day.high != null) appendLine(node, "day-high", `${day.high}°`);
+    if (day.low != null) appendLine(node, "day-low", `${day.low}°`);
+    daysEl.append(node);
+  }
+  if (element.facts !== false) {
+    const facts = [
+      ["Sunset", reading.sunset],
+      ["Moon", reading.moon],
+      ["Wind", reading.now?.wind || null],
+      ["Humidity", reading.now?.humidity == null ? null : `${reading.now.humidity}%`],
+    ].filter(([, value]) => value);
+    for (const [label, value] of facts) {
+      const node = document.createElement("div");
+      node.className = "fact";
+      const key = document.createElement("span");
+      key.className = "k";
+      key.textContent = label;
+      const val = document.createElement("span");
+      val.className = "v";
+      val.textContent = value;
+      node.append(key, val);
+      factsEl.append(node);
+    }
+  }
+}
+
+function appendLine(parent, className, text) {
+  const node = document.createElement("div");
+  node.className = className;
+  node.textContent = text;
+  parent.append(node);
+}
+
+function paintClocks() {
+  for (const widget of board.querySelectorAll(".widget")) {
+    const element = elements.find((item) => item.id === widget.dataset.id);
+    if (!element || (element.type !== "clock" && element.type !== "date")) continue;
+    fillText(widget, element);
+  }
+}
+
+function paintReadings() {
+  if (banner) banner.hidden = !state?.reading?.stale;
+  for (const widget of board.querySelectorAll(".widget")) {
+    const element = elements.find((item) => item.id === widget.dataset.id);
+    if (!element) continue;
+    if (element.type === "indoor") fillText(widget, element);
+    if (element.type === "weather") fillWeather(widget, element);
+    scaleWidget(widget, element);
+  }
+}
+
+function place(widget, element) {
+  widget.style.left = `${element.x * 100}%`;
+  widget.style.top = `${element.y * 100}%`;
+  widget.style.width = `${element.w * 100}%`;
+  widget.style.height = `${element.h * 100}%`;
+}
+
+function svgIcon(path) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("aria-hidden", "true");
+  const shape = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  shape.setAttribute("fill", "currentColor");
+  shape.setAttribute("d", path);
+  svg.append(shape);
+  return svg;
+}
+
+function renderWidget(element) {
+  const widget = document.createElement("div");
+  widget.className = "widget";
+  widget.dataset.id = element.id;
+  widget.dataset.type = element.type;
+  place(widget, element);
+  const body = document.createElement("div");
+  body.className = "widget-body";
+  if (element.type === "clock") {
+    body.innerHTML = '<div class="time scale-type"><span class="hm">–:–</span><span class="ampm"></span></div>';
+  } else if (element.type === "date") {
+    body.innerHTML = '<div class="date scale-type"></div>';
+  } else if (element.type === "indoor") {
+    body.innerHTML = '<div class="indoor scale-type"></div>';
+  } else if (element.type === "weather") {
+    body.innerHTML = '<section class="weather-wrap"><div class="forecast-row"><div class="now"></div><div class="days"></div></div><div class="facts"></div></section>';
+  } else if (element.type === "photos") {
+    const field = document.createElement("div");
+    field.className = element.scrim === false ? "photo-field no-scrim" : "photo-field";
+    const layerA = document.createElement("div");
+    const layerB = document.createElement("div");
+    layerA.className = "layer";
+    layerB.className = "layer";
+    const veil = document.createElement("div");
+    veil.className = "veil";
+    const scrim = document.createElement("div");
+    scrim.className = "scrim";
+    field.append(layerA, layerB, veil, scrim);
+    body.append(field);
+  }
+  widget.append(body);
+  if (editing) addChrome(widget, element);
+  return widget;
+}
+
+function addChrome(widget, element) {
+  const label = LABELS[element.type] || "Element";
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.className = "icon-btn edit";
+  edit.setAttribute("aria-label", `Edit ${label}`);
+  edit.append(svgIcon("M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"));
+  edit.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openOptions(element);
+  });
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "icon-btn delete";
+  remove.setAttribute("aria-label", `Remove ${label}`);
+  remove.append(svgIcon("M6 7h12l-1 14H7L6 7zm3.5-3h5l1 2h-7l1-2zM4 7h16v2H4V7z"));
+  remove.addEventListener("click", (event) => {
+    event.stopPropagation();
+    removeElement(element.id);
+  });
+  widget.append(edit, remove);
+  for (const corner of ["nw", "ne", "sw", "se"]) {
+    const handle = document.createElement("button");
+    handle.type = "button";
+    handle.className = `handle handle-${corner}`;
+    handle.dataset.corner = corner;
+    handle.setAttribute("aria-label", `Resize ${label}`);
+    widget.append(handle);
+  }
+  widget.addEventListener("pointerdown", (event) => {
+    if (event.target.closest(".icon-btn")) return;
+    const handle = event.target.closest(".handle");
+    event.preventDefault();
+    selectedId = element.id;
+    highlight();
+    const rect = stage.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const orig = { x: element.x, y: element.y, w: element.w, h: element.h };
+    widget.classList.add("dragging");
+    const move = (ev) => {
+      if (ev.pointerId !== event.pointerId) return;
+      const dx = (ev.clientX - startX) / rect.width;
+      const dy = (ev.clientY - startY) / rect.height;
+      if (handle) Object.assign(element, resized(orig, handle.dataset.corner, dx, dy));
+      else {
+        element.x = Math.min(Math.max(0, orig.x + dx), 1 - orig.w);
+        element.y = Math.min(Math.max(0, orig.y + dy), 1 - orig.h);
+      }
+      place(widget, element);
+      scaleWidget(widget, element);
+    };
+    const up = (ev) => {
+      if (ev.pointerId !== event.pointerId) return;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      widget.classList.remove("dragging");
+      customLayout = true;
+      if (element.type === "photos") fieldById.get(element.id)?.restart();
+      saveLayout();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
+}
+
+function resized(orig, corner, dx, dy) {
+  let x1 = orig.x;
+  let x2 = orig.x + orig.w;
+  let y1 = orig.y;
+  let y2 = orig.y + orig.h;
+  if (corner.includes("w")) x1 += dx;
+  if (corner.includes("e")) x2 += dx;
+  if (corner.includes("n")) y1 += dy;
+  if (corner.includes("s")) y2 += dy;
+  if (x2 - x1 < MIN_W) {
+    if (corner.includes("w")) x1 = x2 - MIN_W;
+    else x2 = x1 + MIN_W;
+  }
+  if (y2 - y1 < MIN_H) {
+    if (corner.includes("n")) y1 = y2 - MIN_H;
+    else y2 = y1 + MIN_H;
+  }
+  x1 = Math.max(0, Math.min(x1, 1 - MIN_W));
+  x2 = Math.max(x1 + MIN_W, Math.min(1, x2));
+  y1 = Math.max(0, Math.min(y1, 1 - MIN_H));
+  y2 = Math.max(y1 + MIN_H, Math.min(1, y2));
+  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+}
+
+function highlight() {
+  for (const widget of board.querySelectorAll(".widget")) {
+    widget.classList.toggle("selected", widget.dataset.id === selectedId);
+  }
+}
+
+function openOptions(element) {
+  if (!options) return;
+  selectedId = element.id;
+  highlight();
+  options.hidden = false;
+  options.replaceChildren();
+  const head = document.createElement("div");
+  head.className = "options-head";
+  const title = document.createElement("h2");
+  title.textContent = LABELS[element.type];
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "Close";
+  close.addEventListener("click", () => {
+    options.hidden = true;
+  });
+  head.append(title, close);
+  const help = document.createElement("p");
+  help.className = "help";
+  help.textContent = HELP[element.type];
+  const row = document.createElement("div");
+  row.className = "pills";
+  if (element.type === "clock") {
+    row.append(
+      optionButton("12-hour", element.hour12 !== false, () => {
+        element.hour12 = true;
+        commitOption(element);
+      }),
+      optionButton("24-hour", element.hour12 === false, () => {
+        element.hour12 = false;
+        commitOption(element);
+      }),
+    );
+  } else if (element.type === "date") {
+    row.append(
+      optionButton("Full date", element.style !== "short", () => {
+        element.style = "long";
+        commitOption(element);
+      }),
+      optionButton("Short date", element.style === "short", () => {
+        element.style = "short";
+        commitOption(element);
+      }),
+    );
+  } else if (element.type === "indoor") {
+    row.append(
+      optionButton("Just the number", element.label !== true, () => {
+        element.label = false;
+        commitOption(element);
+      }),
+      optionButton("Show Indoor", element.label === true, () => {
+        element.label = true;
+        commitOption(element);
+      }),
+    );
+  } else if (element.type === "weather") {
+    row.append(
+      optionButton("With sunset and wind", element.facts !== false, () => {
+        element.facts = true;
+        commitOption(element);
+      }),
+      optionButton("Forecast only", element.facts === false, () => {
+        element.facts = false;
+        commitOption(element);
+      }),
+    );
+  } else if (element.type === "photos") {
+    row.append(
+      optionButton("Darken for the type", element.scrim !== false, () => {
+        element.scrim = true;
+        commitOption(element);
+      }),
+      optionButton("Leave the photo plain", element.scrim === false, () => {
+        element.scrim = false;
+        commitOption(element);
+      }),
+    );
+  }
+  options.append(head, help, row);
+}
+
+function optionButton(label, pressed, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "pill";
+  if (pressed) button.classList.add("selected");
+  button.textContent = label;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+function commitOption(element) {
+  const widget = board.querySelector(`[data-id="${CSS.escape(element.id)}"]`);
+  if (!widget) return;
+  if (element.type === "photos") {
+    widget.querySelector(".photo-field")?.classList.toggle("no-scrim", element.scrim === false);
+  } else if (element.type === "weather") {
+    fillWeather(widget, element);
+  } else {
+    fillText(widget, element);
+  }
+  scaleWidget(widget, element);
+  customLayout = true;
+  saveLayout();
+  openOptions(element);
+}
+
+function removeElement(id) {
+  const name = orientation();
+  layout[name] = layout[name].filter((item) => item.id !== id);
+  elements = layout[name];
+  if (selectedId === id) {
+    selectedId = null;
+    if (options) options.hidden = true;
+  }
+  customLayout = true;
+  saveLayout();
+  build();
+}
+
+function addElement(type) {
+  const spec = PRESET[type];
+  if (!spec) return;
+  const spot = type === "weather"
+    ? { x: 0.04, y: Math.max(0, 1 - spec.h - 0.02) }
+    : type === "photos"
+      ? { x: 0.08, y: 0.22 }
+      : type === "indoor"
+        ? { x: 0.66, y: 0.08 }
+        : { x: 0.08, y: Math.min(0.7, 0.08 + elements.filter((item) => item.type === type).length * 0.06) };
+  const element = {
+    id: `${type}-${Math.random().toString(36).slice(2, 7)}`,
+    type,
+    ...spot,
+    ...spec,
+  };
+  elements.push(element);
+  selectedId = element.id;
+  customLayout = true;
+  saveLayout();
+  if (addMenu) addMenu.hidden = true;
+  build().then(() => openOptions(element));
+}
+
+function saveLayout() {
+  if (!editing) return;
+  customLayout = true;
+  const snapshot = structuredClone(layout);
+  if (saveState) saveState.textContent = "Saving…";
+  saveChain = saveChain
+    .then(async () => {
+      const response = await fetch(`/api/settings${query}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layout: snapshot }),
+      });
+      if (!response.ok) throw new Error("save");
+      const body = await response.json();
+      if (state) state.settings = { ...state.settings, ...body.settings };
+      if (saveState) saveState.textContent = "Saved";
+    })
+    .catch(() => {
+      if (saveState) saveState.textContent = "Not saved";
+    });
+}
+
+function frameSize(element) {
+  let width = Math.max(1, Math.round(element.w * (stage.clientWidth || 1)));
+  let height = Math.max(1, Math.round(element.h * (stage.clientHeight || 1)));
+  const scale = Math.max(200 / width, 200 / height, 1);
+  return {
+    width: Math.min(8000, Math.round(width * scale)),
+    height: Math.min(8000, Math.round(height * scale)),
+  };
+}
+
+function coverParam(element) {
+  if (!customLayout) return "";
+  const regions = [];
+  for (const other of elements) {
+    if (other === element || other.type === "photos") continue;
+    const x1 = Math.max(element.x, other.x);
+    const y1 = Math.max(element.y, other.y);
+    const x2 = Math.min(element.x + element.w, other.x + other.w);
+    const y2 = Math.min(element.y + element.h, other.y + other.h);
+    const w = x2 - x1;
+    const h = y2 - y1;
+    if (w <= 0.01 || h <= 0.01 || element.w <= 0 || element.h <= 0) continue;
+    regions.push({
+      x: (x1 - element.x) / element.w,
+      y: (y1 - element.y) / element.h,
+      w: w / element.w,
+      h: h / element.h,
+    });
+  }
+  if (!regions.length) return "&cover=none";
+  const text = regions
+    .map((region) => [region.x, region.y, region.w, region.h].map((number) => number.toFixed(4)).join(","))
+    .join(";");
+  return `&cover=${encodeURIComponent(text)}`;
+}
+
+function createField(element, index) {
+  const widget = board.querySelector(`[data-id="${CSS.escape(element.id)}"]`);
+  const layers = [...widget.querySelectorAll(".layer")];
+  let front = layers[0];
+  let back = layers[1];
+  let queue = [];
+  let cursor = index;
+  let seed = 1;
+  let seen = false;
+  let loading = false;
+  let alive = true;
+  let lastStatus = "ok";
+
+  function paintCells(layer, frame) {
+    layer.replaceChildren();
+    layer.classList.toggle("multi", frame.cells.length > 1);
+    const gap = frame.cells.length > 1 ? 0.003 : 0;
+    const images = [];
+    for (const cell of frame.cells) {
+      const node = document.createElement("div");
+      node.className = "cell";
+      node.style.left = `${(cell.x + gap) * 100}%`;
+      node.style.top = `${(cell.y + gap) * 100}%`;
+      node.style.width = `${Math.max(0, cell.w - gap * 2) * 100}%`;
+      node.style.height = `${Math.max(0, cell.h - gap * 2) * 100}%`;
+      const image = document.createElement("img");
+      image.alt = "";
+      image.style.objectFit = cell.fit === "contain" ? "contain" : "cover";
+      image.style.objectPosition = `${cell.panX * 100}% ${cell.panY * 100}%`;
+      image.src = cell.url;
+      node.append(image);
+      layer.append(node);
+      images.push(image);
+    }
+    return images;
+  }
+
+  function waitImages(images) {
+    return Promise.all(
+      images.map(
+        (image) =>
+          new Promise((resolve) => {
+            if (image.complete && image.naturalWidth > 0) {
+              resolve(true);
+              return;
+            }
+            image.addEventListener("load", () => resolve(true), { once: true });
+            image.addEventListener("error", () => resolve(false), { once: true });
+          }),
+      ),
+    );
+  }
+
+  async function present(frame, animate) {
+    const images = paintCells(back, frame);
+    const results = await waitImages(images);
+    if (!alive) return false;
+    if (results.some((ok) => !ok)) {
+      frame.cells.forEach((cell, cellIndex) => {
+        if (!results[cellIndex]) failed.add(cell.photoId);
+      });
+      back.replaceChildren();
+      return false;
+    }
+    if (animate && seen) back.classList.add("fade");
+    else back.classList.remove("fade");
+    back.classList.add("on");
+    front.classList.remove("on");
+    [front, back] = [back, front];
+    seen = true;
+    return true;
+  }
+
+  async function fill() {
+    if (loading) return;
+    loading = true;
+    try {
+      const size = frameSize(element);
+      const skip = [...failed].join(",");
+      const count = pinned == null ? 6 : Math.max(6, pinned + 1);
+      const url = `/api/frames${query}${query ? "&" : "?"}width=${size.width}&height=${size.height}&seed=${seed}&cursor=${pinned == null ? cursor : 0}&count=${count}${skip ? `&skip=${encodeURIComponent(skip)}` : ""}${coverParam(element)}`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("frames");
+      const page = await response.json();
+      if (!alive) return;
+      seed = page.seed || seed;
+      if (pinned == null) cursor = page.cursor || 0;
+      if (page.needsSetup && pinned == null && !editing) {
+        lastStatus = "setup";
+        location.replace(`/setup${query}`);
+        return;
+      }
+      if (page.empty) {
+        lastStatus = "empty";
+        return;
+      }
+      if (page.failed || !page.frames?.length) {
+        lastStatus = "fail";
+        return;
+      }
+      lastStatus = "ok";
+      queue.push(...page.frames);
+    } catch {
+      lastStatus = "fail";
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function step(animate) {
+    if (!alive) return "dead";
+    if (!queue.length) await fill();
+    if (!alive) return "dead";
+    if (!queue.length) return seen ? "ok" : lastStatus === "empty" ? "empty" : lastStatus === "setup" ? "setup" : "fail";
+    const frame = pinned == null ? queue[0] : queue[Math.min(pinned, queue.length - 1)];
+    const ok = await present(frame, animate);
+    if (!alive) return "dead";
+    if (pinned == null) queue.shift();
+    if (!ok) {
+      if (pinned == null && queue.length) return step(false);
+      return seen ? "ok" : "fail";
+    }
+    if (pinned == null && queue.length <= 2) fill();
+    return "ok";
+  }
+
+  function restart() {
+    queue = [];
+    cursor = index;
+    seed = 1;
+    return step(Boolean(seen));
+  }
+
+  function destroy() {
+    alive = false;
+  }
+
+  const api = { step, restart, destroy, seen: () => seen };
+  fieldById.set(element.id, api);
+  return api;
+}
+
+function showFieldMessage(results) {
+  if (results.includes("setup")) return;
+  if (!fields.length || fields.some((field) => field.seen())) {
+    showMessage("");
+    return;
+  }
+  if (results.includes("empty")) showMessage("No photos in this album.");
+  else showMessage("Photos didn't load.");
+}
+
+function markReady() {
+  const clocks = [...board.querySelectorAll('[data-type="clock"] .hm')];
+  const clockOk = clocks.length === 0 || clocks.every((node) => node.textContent && node.textContent !== "–:–");
+  const photoOk = fields.length === 0 || fields.some((field) => field.seen()) || !messageEl.hidden;
+  if (clockOk && photoOk) document.documentElement.dataset.ready = "1";
+}
+
+async function build() {
+  const gen = ++generation;
+  clearTimeout(timer);
+  for (const field of fields) field.destroy();
+  fields = [];
+  fieldById = new Map();
+  board.replaceChildren();
+  let photoIndex = 0;
+  for (const element of elements) {
+    board.append(renderWidget(element));
+    if (element.type === "photos") fields.push(createField(element, photoIndex++));
+  }
+  paintClocks();
+  paintReadings();
+  highlight();
+  const results = await Promise.all(fields.map((field) => field.step(false)));
+  if (gen !== generation) return;
+  showFieldMessage(results);
   markReady();
-  if (pinned == null && queue.length <= 2) fillQueue();
+  schedule();
 }
 
 function schedule() {
   clearTimeout(timer);
-  if (pinned != null || !advance) return;
+  if (pinned != null) return;
   const seconds = state?.settings?.intervalSec || 15;
   timer = setTimeout(async () => {
-    await step(true);
+    const gen = generation;
+    const results = await Promise.all(fields.map((field) => field.step(true)));
+    if (gen !== generation) return;
+    showFieldMessage(results);
+    markReady();
     schedule();
   }, seconds * 1000);
 }
 
-let hideTimer = null;
-corner.addEventListener("click", () => {
-  setupLink.hidden = false;
-  clearTimeout(hideTimer);
-  hideTimer = setTimeout(() => {
-    setupLink.hidden = true;
-  }, 10000);
-});
+function wireEditor() {
+  if (!editing) return;
+  if (saveState) saveState.textContent = customLayout ? "Saved" : "Built-in layout";
+  document.getElementById("add")?.addEventListener("click", () => {
+    addMenu.hidden = !addMenu.hidden;
+  });
+  addMenu?.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    addElement(button.dataset.add);
+  });
+  document.getElementById("orient-portrait")?.addEventListener("click", () => switchShape("portrait"));
+  document.getElementById("orient-landscape")?.addEventListener("click", () => switchShape("landscape"));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && options) options.hidden = true;
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (addMenu && !event.target.closest("#add") && !event.target.closest("#add-menu")) addMenu.hidden = true;
+  });
+}
+
+function switchShape(name) {
+  forced = name;
+  selectedId = null;
+  if (options) options.hidden = true;
+  applyOrientation();
+  build();
+}
+
+if (corner && setupLink) {
+  let hideTimer = null;
+  corner.addEventListener("click", () => {
+    setupLink.hidden = false;
+    if (editLink) editLink.hidden = false;
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      setupLink.hidden = true;
+      if (editLink) editLink.hidden = true;
+    }, 10000);
+  });
+}
 
 async function boot() {
   applyOrientation();
-  clock();
-  setInterval(clock, 1000);
   const response = await fetch(`/api/state${query}`);
   state = await response.json();
-  renderReading(state.reading);
-  if (state.needsSetup && pinned == null) {
+  layout = structuredClone(state.settings?.layout || state.defaults);
+  customLayout = Boolean(state.settings?.layout);
+  elements = layout[orientation()];
+  if (state.needsSetup && pinned == null && !editing) {
     location.replace(`/setup${query}`);
     return;
   }
-  await step(false);
-  schedule();
+  wireEditor();
+  await build();
+  setInterval(paintClocks, 1000);
   setInterval(async () => {
     try {
       const next = await fetch("/api/reading").then((res) => res.json());
       if (state) state.reading = next;
-      renderReading(next);
+      paintReadings();
     } catch {
       // Keep the last reading on the glass.
     }
@@ -309,17 +927,25 @@ async function boot() {
   setInterval(async () => {
     try {
       const next = await fetch(`/api/state${query}`).then((res) => res.json());
+      if (editing) {
+        const albumChanged = next.settings?.albumId !== state?.settings?.albumId;
+        state.reading = next.reading;
+        state.forecastLengths = next.forecastLengths;
+        state.settings = { ...state.settings, ...next.settings, layout: state.settings.layout };
+        paintReadings();
+        if (albumChanged && pinned == null) build();
+        return;
+      }
+      const layoutChanged = JSON.stringify(next.settings?.layout || null) !== JSON.stringify(state?.settings?.layout || null);
       const intervalChanged = next.settings?.intervalSec !== state?.settings?.intervalSec;
       const albumChanged = next.settings?.albumId !== state?.settings?.albumId;
       state = next;
-      renderReading(state.reading);
-      if (albumChanged && pinned == null) {
-        queue = [];
-        seed = 1;
-        cursor = 0;
-        await step(true);
-      }
-      if (intervalChanged) schedule();
+      layout = structuredClone(state.settings?.layout || state.defaults);
+      customLayout = Boolean(state.settings?.layout);
+      elements = layout[orientation()];
+      paintReadings();
+      if ((layoutChanged || albumChanged) && pinned == null) await build();
+      else if (intervalChanged) schedule();
     } catch {
       // Settings stay as they were.
     }
@@ -329,16 +955,13 @@ async function boot() {
 let resizeTimer = null;
 window.addEventListener("resize", () => {
   applyOrientation();
-  renderReading(state?.reading);
   clearTimeout(resizeTimer);
-  if (pinned != null) return;
-  resizeTimer = setTimeout(async () => {
-    queue = [];
-    seed = 1;
-    cursor = 0;
-    clearTimeout(timer);
-    await step(false);
-    schedule();
+  resizeTimer = setTimeout(() => {
+    if (!layout || pinned != null) {
+      paintReadings();
+      return;
+    }
+    build();
   }, 250);
 });
 

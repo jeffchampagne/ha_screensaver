@@ -2,6 +2,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { defaultLayout } from "./board.js";
 import { loadConfig, profileFrom } from "./config.js";
 import { DEMO_READING } from "./demo.js";
 import { pageFrames } from "./frames.js";
@@ -49,7 +50,7 @@ function readBody(request) {
     let size = 0;
     request.on("data", (chunk) => {
       size += chunk.length;
-      if (size > 100_000) {
+      if (size > 256_000) {
         reject(new Error("body"));
         request.destroy();
         return;
@@ -102,6 +103,7 @@ async function stateFor(profile) {
     demoHome: config.demoHome,
     profile,
     settings: current,
+    defaults: defaultLayout(),
     needsSetup,
     albums: listed.albums,
     albumsFailed: listed.failed,
@@ -158,9 +160,12 @@ async function framesFor(url, profile) {
   const seed = Math.max(1, Number(url.searchParams.get("seed")) || 1);
   const cursor = Math.max(0, Number(url.searchParams.get("cursor")) || 0);
   const count = Math.min(20, Math.max(1, Number(url.searchParams.get("count")) || 10));
+  const screen = { width, height };
+  const reserved = coverRegions(url.searchParams.get("cover"));
+  if (reserved) screen.reserved = reserved;
   const page = pageFrames({
     photos: usable,
-    screen: { width, height },
+    screen,
     seed,
     cursor,
     count,
@@ -175,6 +180,21 @@ async function framesFor(url, profile) {
       frames: page.frames.map(withUrls),
     },
   };
+}
+
+function coverRegions(value) {
+  if (value == null || value === "") return undefined;
+  if (value === "none") return [];
+  const regions = [];
+  for (const part of value.split(";")) {
+    const nums = part.split(",").map(Number);
+    if (nums.length !== 4 || nums.some((number) => !Number.isFinite(number))) continue;
+    const [x, y, w, h] = nums.map((number) => Math.min(1, Math.max(0, number)));
+    if (w <= 0 || h <= 0) continue;
+    regions.push({ x, y, w, h });
+    if (regions.length >= 12) break;
+  }
+  return regions;
 }
 
 function safePublic(urlPath) {
@@ -264,6 +284,11 @@ const server = http.createServer(async (request, response) => {
 
     if (request.method === "GET" && (url.pathname === "/setup" || url.pathname === "/setup.html")) {
       send(response, 200, fs.readFileSync(path.join(publicDir, "setup.html")), TYPES[".html"]);
+      return;
+    }
+
+    if (request.method === "GET" && (url.pathname === "/edit" || url.pathname === "/edit.html")) {
+      send(response, 200, fs.readFileSync(path.join(publicDir, "edit.html")), TYPES[".html"]);
       return;
     }
 

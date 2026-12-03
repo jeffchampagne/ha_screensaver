@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { normalizeLayout } from "./board.js";
 
 export const INTERVALS = [10, 15, 30, 60, 300];
 
@@ -39,6 +40,7 @@ export function createSettings(file) {
       albumId: typeof row.albumId === "string" && row.albumId ? row.albumId : null,
       intervalSec,
       forecast: normalizeForecast(row.forecast),
+      layout: normalizeLayout(row.layout),
     };
   }
 
@@ -58,9 +60,20 @@ export function createSettings(file) {
     if (Object.prototype.hasOwnProperty.call(patch, "forecast")) {
       next.forecast = normalizeForecast(patch.forecast);
     }
-    saved[profile] = next;
+    if (Object.prototype.hasOwnProperty.call(patch, "layout")) {
+      const layout = normalizeLayout(patch.layout);
+      if (!layout) throw new Error("layout");
+      next.layout = layout;
+    }
+    const stored = {
+      albumId: next.albumId,
+      intervalSec: next.intervalSec,
+      forecast: next.forecast,
+    };
+    if (next.layout) stored.layout = next.layout;
+    saved[profile] = stored;
     persist();
-    return next;
+    return { ...stored, layout: stored.layout || null };
   }
 
   return { get, set };

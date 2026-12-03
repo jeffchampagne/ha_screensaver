@@ -8,26 +8,12 @@
   </head>
   <body>
     <div id="stage">
-      <div id="layer-a" class="layer"></div>
-      <div id="layer-b" class="layer"></div>
-      <div class="veil"></div>
-      <div class="scrim"></div>
-      <header class="clock-block">
-        <div class="time"><span id="hm">–:–</span><span id="ampm"></span></div>
-        <div id="date" class="date"></div>
-      </header>
-      <div id="indoor" class="indoor" hidden></div>
+      <div id="board"></div>
       <p id="banner" class="banner" hidden>Weather isn't updating</p>
-      <section id="weather" class="weather-wrap" hidden>
-        <div class="forecast-row">
-          <div id="now" class="now"></div>
-          <div id="days" class="days"></div>
-        </div>
-        <div id="facts" class="facts"></div>
-      </section>
       <p id="message" class="message" hidden></p>
       <button id="corner" type="button" aria-label="Show setup"></button>
       <a id="setup-link" class="setup-link" hidden href="/setup">Setup</a>
+      <a id="edit-link" class="setup-link edit-link" hidden href="/edit">Edit</a>
     </div>
     <script src="/js/screen.js" type="module"></script>
   </body>

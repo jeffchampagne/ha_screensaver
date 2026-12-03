@@ -363,6 +363,16 @@ function hitsType(screenRect, screen) {
 }
 
 function reservedRegions(screen) {
+  if (Array.isArray(screen.reserved)) {
+    return screen.reserved
+      .filter((region) => region && region.w > 0 && region.h > 0)
+      .map((region) => ({
+        x: region.x * screen.width,
+        y: region.y * screen.height,
+        w: region.w * screen.width,
+        h: region.h * screen.height,
+      }));
+  }
   const portrait = screen.height >= screen.width;
   const regions = portrait
     ? [
