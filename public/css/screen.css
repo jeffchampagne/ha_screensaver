@@ -427,6 +427,22 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
   background: #3a3428;
 }
 
+.roles { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+
+.role { display: flex; flex-direction: column; gap: 6px; color: #d7d7d7; font-size: 0.95rem; }
+
+.role input, .role select {
+  font: inherit;
+  color: #f3f3f3;
+  background: #2a2e33;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 12px 14px;
+  width: 100%;
+}
+
+.role input:focus, .role select:focus { outline: 1px solid #b89a62; }
+
 .pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 
 .pill {

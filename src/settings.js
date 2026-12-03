@@ -5,6 +5,21 @@ import { normalizeLayout } from "./board.js";
 export const INTERVALS = [10, 15, 30, 60, 300];
 
 const INTERVAL_SET = new Set(INTERVALS);
+const ROLES_KEY = "$roles";
+const ROLE_KEYS = ["indoorTemperature", "weather", "sun", "moon"];
+
+export function emptyRoles() {
+  return { indoorTemperature: "", weather: "", sun: "", moon: "" };
+}
+
+export function cleanEntityId(value, strict = false) {
+  if (value == null) return "";
+  const id = String(value).trim().toLowerCase();
+  if (!id) return "";
+  if (/^[a-z][a-z0-9_]*\.[a-z0-9_]+$/.test(id) && id.length <= 200) return id;
+  if (strict) throw new Error("entity");
+  return "";
+}
 
 export function normalizeForecast(value) {
   if (value === 4 || value === "4") return 4;
@@ -76,5 +91,29 @@ export function createSettings(file) {
     return { ...stored, layout: stored.layout || null };
   }
 
-  return { get, set };
+  function getRoles() {
+    if (!Object.prototype.hasOwnProperty.call(saved, ROLES_KEY)) return null;
+    const source = saved[ROLES_KEY] && typeof saved[ROLES_KEY] === "object" ? saved[ROLES_KEY] : {};
+    const roles = emptyRoles();
+    for (const key of ROLE_KEYS) roles[key] = cleanEntityId(source[key]);
+    return roles;
+  }
+
+  function setRoles(patch) {
+    if (!patch || typeof patch !== "object") throw new Error("roles");
+    const current = getRoles() || emptyRoles();
+    const next = { ...current };
+    let seen = false;
+    for (const key of ROLE_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(patch, key)) continue;
+      next[key] = cleanEntityId(patch[key], true);
+      seen = true;
+    }
+    if (!seen) throw new Error("roles");
+    saved[ROLES_KEY] = next;
+    persist();
+    return { ...next };
+  }
+
+  return { get, set, getRoles, setRoles };
 }

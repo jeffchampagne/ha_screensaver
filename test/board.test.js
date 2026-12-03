@@ -62,3 +62,28 @@ test("layout is stored with the other settings and survives a new process", () =
   assert.equal(kept.intervalSec, 30);
   assert.equal(kept.layout.portrait.find((element) => element.id === "clock").x, 0.2);
 });
+
+test("entity roles are saved with the server settings and moon starts blank", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "roles-")), "settings.json");
+  const first = createSettings(file);
+  assert.equal(first.getRoles(), null);
+  first.set("shared", { intervalSec: 60 });
+  const saved = first.setRoles({ indoorTemperature: "Sensor.Indoor_Temperature" });
+  assert.deepEqual(saved, {
+    indoorTemperature: "sensor.indoor_temperature",
+    weather: "",
+    sun: "",
+    moon: "",
+  });
+  first.setRoles({ weather: "weather.local", sun: "sun.local" });
+  assert.throws(() => first.setRoles({ moon: "not an entity" }), /entity/);
+
+  const second = createSettings(file);
+  assert.equal(second.get("shared").intervalSec, 60);
+  assert.deepEqual(second.getRoles(), {
+    indoorTemperature: "sensor.indoor_temperature",
+    weather: "weather.local",
+    sun: "sun.local",
+    moon: "",
+  });
+});

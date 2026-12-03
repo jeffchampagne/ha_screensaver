@@ -26,9 +26,3 @@ schema:
   immich_url: str?
   immich_key: password?
   port: port
-# Example roles. These are placeholders, not secrets, and they are not panel options.
-# Leave the moon blank so the page computes the phase.
-# indoor: sensor.indoor_temperature
-# weather: weather.local
-# sun: sun.local
-# moon:

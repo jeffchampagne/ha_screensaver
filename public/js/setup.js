@@ -6,6 +6,8 @@ const albumsEl = document.getElementById("albums");
 const albumHelp = document.getElementById("album-help");
 const timingEl = document.getElementById("timing");
 const forecastEl = document.getElementById("forecast");
+const rolesEl = document.getElementById("roles");
+const rolesHelp = document.getElementById("roles-help");
 const profileNote = document.getElementById("profile-note");
 const done = document.getElementById("done");
 
@@ -27,6 +29,13 @@ const FORECASTS = [
   [5, "5"],
 ];
 
+const ROLE_FIELDS = [
+  ["indoorTemperature", "Indoor temperature", "sensor.indoor_temperature"],
+  ["weather", "Weather", "weather.local"],
+  ["sun", "Sun", "sun.local"],
+  ["moon", "Moon", ""],
+];
+
 let state = null;
 
 function selectedForecast(value) {
@@ -44,6 +53,7 @@ async function save(patch) {
   const body = await response.json();
   state.settings = body.settings;
   state.needsSetup = body.needsSetup;
+  if (body.roles) state.roles = body.roles;
   render();
 }
 
@@ -88,6 +98,8 @@ function render() {
     timingEl.appendChild(button);
   }
 
+  renderRoles();
+
   forecastEl.innerHTML = "";
   const current = selectedForecast(settings.forecast);
   for (const [value, label] of FORECASTS) {
@@ -104,11 +116,86 @@ function render() {
 
   profileNote.textContent =
     state.profile && state.profile !== "shared"
-      ? `This address keeps settings for “${state.profile}”. The bare address uses the shared profile.`
-      : "Both tablets share these settings. Add ?tablet=name on an address when a tablet should keep its own later.";
+      ? `This address keeps album, timing, forecast, and layout for “${state.profile}”. Home Assistant roles are shared. The bare address uses the shared profile.`
+      : "Both tablets share these settings. Add ?tablet=name on an address when a tablet should keep its own album, timing, forecast, and layout. Home Assistant roles stay shared.";
+}
+
+function renderRoles() {
+  const roles = state.roles || {
+    indoorTemperature: "",
+    weather: "",
+    sun: "",
+    moon: "",
+  };
+  const live = !state.demoHome && state.entities && !state.entitiesFailed;
+  rolesHelp.textContent = state.demoHome
+    ? "No Home Assistant token is set, so type an entity id for each role. Leave moon blank and the page computes the phase. The choices are saved with the other server settings."
+    : state.entitiesFailed
+      ? "The live entity list didn't load, so type an entity id. Leave moon blank and the page computes the phase."
+      : "Pick a live entity for each role. Leave moon blank and the page computes the phase. The choices are saved with the other server settings.";
+
+  rolesEl.innerHTML = "";
+  for (const [key, label, placeholder] of ROLE_FIELDS) {
+    const row = document.createElement("label");
+    row.className = "role";
+    const name = document.createElement("span");
+    name.textContent = label;
+    row.appendChild(name);
+    if (live) {
+      const select = document.createElement("select");
+      select.name = key;
+      const blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = key === "moon" ? "Compute the phase" : "None";
+      select.appendChild(blank);
+      const options = state.entities[key] || [];
+      const known = new Set(options.map((option) => option.id));
+      if (roles[key] && !known.has(roles[key])) {
+        const extra = document.createElement("option");
+        extra.value = roles[key];
+        extra.textContent = roles[key];
+        select.appendChild(extra);
+      }
+      for (const option of options) {
+        const item = document.createElement("option");
+        item.value = option.id;
+        item.textContent = option.name === option.id ? option.id : `${option.name} (${option.id})`;
+        select.appendChild(item);
+      }
+      select.value = roles[key] || "";
+      select.addEventListener("change", () => {
+        save({ roles: { [key]: select.value } }).catch(() => render());
+      });
+      row.appendChild(select);
+    } else {
+      const input = document.createElement("input");
+      input.name = key;
+      input.type = "text";
+      input.spellcheck = false;
+      input.autocomplete = "off";
+      input.placeholder = placeholder || "Leave blank";
+      input.value = roles[key] || "";
+      input.addEventListener("change", () => {
+        save({ roles: { [key]: input.value } }).catch(() => render());
+      });
+      row.appendChild(input);
+    }
+    rolesEl.appendChild(row);
+  }
 }
 
 const response = await fetch(`/api/state${query}`);
 state = await response.json();
+if (!state.demoHome) {
+  try {
+    const listed = await fetch("/api/entities");
+    const body = await listed.json();
+    state.entities = body.entities;
+    state.entitiesFailed = Boolean(body.failed || !listed.ok);
+  } catch {
+    state.entities = null;
+    state.entitiesFailed = true;
+  }
+}
 render();
 document.documentElement.dataset.ready = "1";

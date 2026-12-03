@@ -20,7 +20,11 @@ npm test
 
 ## Configure
 
-Copy `config.example.json` to `config.json`, or set environment variables. Leave a role blank to omit it. Moon phase is computed from the date when no moon entity is set. The tablet never receives the Immich key or the Home Assistant token.
+Copy `config.example.json` to `config.json`, or set environment variables. The tablet never receives the Immich key or the Home Assistant token.
+
+Indoor temperature, weather, sun, and moon are chosen on the setup page and saved in `data/settings.json` with the other server settings. Moon starts blank, and the page computes the phase until a moon entity is chosen. With a Home Assistant token, the page lists the live entities for each role. Without one, type an entity id. Generic placeholders are `sensor.indoor_temperature`, `weather.local`, and `sun.local`.
+
+The environment variables below can seed those roles until the setup page saves a choice. A saved choice replaces them, including a blank moon.
 
 | Variable | Role |
 | --- | --- |
@@ -33,8 +37,6 @@ Copy `config.example.json` to `config.json`, or set environment variables. Leave
 | `HA_SUN` | Sun entity |
 | `HA_MOON` | Moon entity, optional. Leave blank and the page computes the phase |
 | `PORT` | Listen port, default 8787 |
-
-Generic placeholders are `sensor.indoor_temperature`, `weather.local`, and `sun.local`. Leave the moon blank. Those ids are examples, not secrets.
 
 `config.json` and `data/` are not committed. Saved slideshow settings live in `data/settings.json`. Once the sun entity's next setting rolls to tomorrow, the page keeps the sunset clock it learned for today. A process that starts after that roll shows the clock time still on the sun entity instead of dropping the line. The remembered time is stored in `data/sunset.json`.
 
@@ -53,9 +55,7 @@ The add-on is this folder. `config.yaml` names it Screensaver, slug `screensaver
 
 To install it as a local add-on, copy this repository to `/addons/screensaver` on the Home Assistant machine so `config.yaml` and the `Dockerfile` are in that folder. Then open Settings, Add-ons, Add-on store, and reload the store from the menu. Screensaver shows up under local add-ons. Start it from that page. Nothing in this repo installs it or restarts Home Assistant.
 
-The panel port is the port the server listens on. The add-on publishes 8787 on the host. If you change the port, set the add-on network port to the same number. The page is `http://<home-assistant-host>:8787/`.
-
-Example roles are comments in `config.yaml`, not filled-in options: indoor `sensor.indoor_temperature`, weather `weather.local`, sun `sun.local`, moon blank.
+The panel port is the port the server listens on. The add-on publishes 8787 on the host. If you change the port, set the add-on network port to the same number. The page is `http://<home-assistant-host>:8787/`. Entity ids are not part of the add-on config. Choose them on the setup page.
 
 ## Frames
 

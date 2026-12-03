@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { applyAddonOptions, loadConfig } from "../src/config.js";
-import { chooseSunset } from "../src/ha.js";
+import { chooseSunset, roleChoices } from "../src/ha.js";
 
 const EVENING = new Date("2026-12-03T23:30:00Z");
 const TODAY_SETTING = "2026-12-03T21:29:00Z";
@@ -43,6 +43,21 @@ test("yesterday's sunset is not kept on a later day", () => {
     remembered: { day: "2026-12-02", label: "4:40 PM" },
   });
   assert.equal(choice.sunset, null);
+});
+
+test("role lists keep temperature, weather, sun, and moon entities apart", () => {
+  const choices = roleChoices([
+    { entity_id: "sensor.indoor_temperature", attributes: { device_class: "temperature", friendly_name: "Indoor" } },
+    { entity_id: "sensor.humidity", attributes: { device_class: "humidity", friendly_name: "Humidity" } },
+    { entity_id: "weather.local", state: "cloudy", attributes: { friendly_name: "Local" } },
+    { entity_id: "sun.local", state: "below_horizon", attributes: { friendly_name: "Sun" } },
+    { entity_id: "sensor.moon_phase", state: "waning_crescent", attributes: { friendly_name: "Moon phase" } },
+    { entity_id: "light.moon_lamp", state: "off", attributes: { friendly_name: "Moon lamp" } },
+  ]);
+  assert.deepEqual(choices.indoorTemperature.map((row) => row.id), ["sensor.indoor_temperature"]);
+  assert.deepEqual(choices.weather.map((row) => row.id), ["weather.local"]);
+  assert.deepEqual(choices.sun.map((row) => row.id), ["sun.local"]);
+  assert.deepEqual(choices.moon.map((row) => row.id), ["sensor.moon_phase"]);
 });
 
 test("blank add-on options keep demo mode", () => {

@@ -129,6 +129,52 @@ function forecastRows(payload, entity) {
   return piles.find((rows) => rows.length) || piles[0] || [];
 }
 
+function isIndoorTemperature(state) {
+  const id = String(state?.entity_id || "");
+  if (!id.startsWith("sensor.")) return false;
+  const attributes = state.attributes || {};
+  const unit = String(attributes.unit_of_measurement || "");
+  return attributes.device_class === "temperature" || unit === "°C" || unit === "°F" || unit === "C" || unit === "F";
+}
+
+function isMoonEntity(state) {
+  const id = String(state?.entity_id || "");
+  if (!id.startsWith("sensor.")) return false;
+  const attributes = state.attributes || {};
+  const blob = `${id} ${attributes.friendly_name || ""}`.toLowerCase();
+  return blob.includes("moon");
+}
+
+function choice(state) {
+  const name = state.attributes?.friendly_name;
+  return {
+    id: state.entity_id,
+    name: typeof name === "string" && name.trim() ? name.trim() : state.entity_id,
+  };
+}
+
+export function roleChoices(states) {
+  const rows = Array.isArray(states) ? states : [];
+  const pick = (predicate) => {
+    const seen = new Set();
+    const out = [];
+    for (const state of rows) {
+      const id = state?.entity_id;
+      if (typeof id !== "string" || seen.has(id) || !predicate(state)) continue;
+      seen.add(id);
+      out.push(choice(state));
+    }
+    out.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    return out;
+  };
+  return {
+    indoorTemperature: pick(isIndoorTemperature),
+    weather: pick((state) => String(state.entity_id).startsWith("weather.")),
+    sun: pick((state) => String(state.entity_id).startsWith("sun.")),
+    moon: pick(isMoonEntity),
+  };
+}
+
 function readRemembered(dataDir) {
   try {
     const parsed = JSON.parse(fs.readFileSync(path.join(dataDir, "sunset.json"), "utf8"));
@@ -140,7 +186,12 @@ function readRemembered(dataDir) {
 }
 
 export function createHomeAssistant(config) {
-  const roles = config.roles;
+  let roles = {
+    indoorTemperature: config.roles?.indoorTemperature || "",
+    weather: config.roles?.weather || "",
+    sun: config.roles?.sun || "",
+    moon: config.roles?.moon || "",
+  };
   let indoor = null;
   let now = null;
   let forecast = [];
@@ -153,7 +204,31 @@ export function createHomeAssistant(config) {
   let failedSinceOk = false;
   let started = false;
 
-  const watched = [roles.indoorTemperature, roles.weather, roles.sun, roles.moon].some(Boolean);
+  function watching() {
+    return Boolean(roles.indoorTemperature || roles.weather || roles.sun || roles.moon);
+  }
+
+  function setRoles(next) {
+    const previous = roles;
+    roles = {
+      indoorTemperature: next?.indoorTemperature || "",
+      weather: next?.weather || "",
+      sun: next?.sun || "",
+      moon: next?.moon || "",
+    };
+    if (roles.indoorTemperature !== previous.indoorTemperature) indoor = null;
+    if (roles.weather !== previous.weather) {
+      now = null;
+      forecast = [];
+    }
+    if (roles.sun !== previous.sun) {
+      sunset = null;
+      sunsetDay = null;
+    }
+    if (roles.moon !== previous.moon) moon = null;
+    const changed = ["indoorTemperature", "weather", "sun", "moon"].some((key) => previous[key] !== roles[key]);
+    if (changed && started && !config.demoHome) refreshDue("all").catch(() => {});
+  }
 
   async function refreshIndoor() {
     if (!roles.indoorTemperature) return;
@@ -255,8 +330,18 @@ export function createHomeAssistant(config) {
     }
   }
 
+  async function listRoleChoices() {
+    if (config.demoHome) return { demoHome: true, failed: false, entities: null };
+    try {
+      const states = await haFetch(config, "/api/states");
+      return { demoHome: false, failed: false, entities: roleChoices(states) };
+    } catch {
+      return { demoHome: false, failed: true, entities: null };
+    }
+  }
+
   function start() {
-    if (started || config.demoHome || !watched) return;
+    if (started || config.demoHome) return;
     started = true;
     refreshDue("all").catch(() => {});
     setInterval(() => {
@@ -270,7 +355,7 @@ export function createHomeAssistant(config) {
   function snapshot() {
     const nowMs = Date.now();
     const stale =
-      watched &&
+      watching() &&
       ((lastOk && failedSinceOk && nowMs - lastOk > 15 * 60 * 1000) ||
         (!lastOk && firstFail && nowMs - firstFail > 15 * 60 * 1000));
     return {
@@ -283,5 +368,5 @@ export function createHomeAssistant(config) {
     };
   }
 
-  return { start, snapshot };
+  return { start, snapshot, setRoles, listRoleChoices };
 }

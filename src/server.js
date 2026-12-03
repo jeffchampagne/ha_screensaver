@@ -17,6 +17,12 @@ const settings = createSettings(path.join(config.dataDir, "settings.json"));
 const immich = createImmich(config);
 const home = createHomeAssistant(config);
 
+function activeRoles() {
+  return settings.getRoles() || config.roles;
+}
+
+home.setRoles(activeRoles());
+
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -105,6 +111,7 @@ async function stateFor(profile) {
     settings: current,
     defaults: defaultLayout(),
     needsSetup,
+    roles: activeRoles(),
     albums: listed.albums,
     albumsFailed: listed.failed,
     reading: reading(),
@@ -225,6 +232,11 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
+    if (request.method === "GET" && url.pathname === "/api/entities") {
+      sendJson(response, 200, await home.listRoleChoices());
+      return;
+    }
+
     if (request.method === "PUT" && url.pathname === "/api/settings") {
       const patch = await readBody(request);
       const listed = await albumList();
@@ -236,10 +248,17 @@ const server = http.createServer(async (request, response) => {
         }
       }
       try {
-        const saved = settings.set(profile, patch);
+        if (Object.prototype.hasOwnProperty.call(patch, "roles")) {
+          home.setRoles(settings.setRoles(patch.roles));
+        }
+        const profileKeys = ["albumId", "intervalSec", "forecast", "layout"];
+        const saved = profileKeys.some((key) => Object.prototype.hasOwnProperty.call(patch, key))
+          ? settings.set(profile, patch)
+          : settings.get(profile);
         const current = effectiveSettings(profile, listed.albums);
         sendJson(response, 200, {
           settings: { ...saved, albumId: current.albumId },
+          roles: activeRoles(),
           needsSetup: !current.albumId,
           forecastLengths: {
             portrait: forecastLength(current.forecast, true),
