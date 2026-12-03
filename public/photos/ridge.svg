@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+
+  <defs>
+    <linearGradient id="ridge-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#16324f"/>
+      <stop offset="55%" stop-color="#4e6d86"/>
+      <stop offset="100%" stop-color="#d7c2a4"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#ridge-sky)"/>
+  <circle cx="300" cy="180" r="46" fill="#f4edd8"/>
+  <path fill="#243848" d="M0 560 L260 340 L520 560 L860 280 L1280 620 L1600 400 L1920 560 L1920 700 L0 700 Z"/>
+  <rect x="0" y="700" width="1920" height="380" fill="#1d4a55"/>
+  <path fill="#163f49" d="M0 700 L260 860 L520 700 L860 900 L1280 700 L1600 820 L1920 700 L1920 780 L1600 900 L1280 780 L860 980 L520 780 L260 940 L0 780 Z" opacity="0.55"/>
+
+</svg>

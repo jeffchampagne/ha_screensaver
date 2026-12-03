@@ -1,0 +1,14 @@
+{
+  "name": "ha-screensaver",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A local photo screensaver for two tablets, with weather from Home Assistant and an album from Immich.",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

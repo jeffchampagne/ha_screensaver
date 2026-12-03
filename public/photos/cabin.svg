@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1600" viewBox="0 0 900 1600">
+
+  <defs>
+    <linearGradient id="cabin-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14233f"/>
+      <stop offset="48%" stop-color="#3d4f73"/>
+      <stop offset="78%" stop-color="#d08a62"/>
+      <stop offset="100%" stop-color="#f0c39a"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="1600" fill="url(#cabin-sky)"/>
+  <circle cx="640" cy="280" r="54" fill="#f3e6cf"/>
+  <path fill="#243044" d="M0 980 L180 760 L340 980 L520 700 L760 1040 L900 860 L900 1600 L0 1600 Z"/>
+  <path fill="#1a2433" d="M0 1120 L140 980 L300 1160 L480 900 L700 1220 L900 1040 L900 1600 L0 1600 Z"/>
+  <path fill="#2a211c" d="M300 1240 L470 1080 L640 1240 L640 1420 L300 1420 Z"/>
+  <rect x="430" y="1288" width="70" height="132" fill="#14110f"/>
+  <rect x="348" y="1280" width="36" height="28" fill="#e6c27a"/>
+  <rect x="520" y="1280" width="36" height="28" fill="#e6c27a"/>
+  <rect x="0" y="1420" width="900" height="180" fill="#1c1816"/>
+
+</svg>

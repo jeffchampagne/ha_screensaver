@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">
+
+  <defs>
+    <linearGradient id="lane-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#10182a"/>
+      <stop offset="100%" stop-color="#24344a"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="1200" fill="url(#lane-sky)"/>
+  <rect x="40" y="180" width="200" height="620" fill="#1a2433"/>
+  <rect x="250" y="80" width="160" height="720" fill="#152033"/>
+  <rect x="430" y="240" width="180" height="560" fill="#1c2838"/>
+  <rect x="630" y="140" width="230" height="660" fill="#121a28"/>
+  <g fill="#e6c98a">
+    <rect x="80" y="240" width="28" height="22"/>
+    <rect x="140" y="300" width="28" height="22"/>
+    <rect x="80" y="380" width="28" height="22"/>
+    <rect x="280" y="160" width="26" height="20"/>
+    <rect x="330" y="240" width="26" height="20"/>
+    <rect x="280" y="340" width="26" height="20"/>
+    <rect x="470" y="300" width="30" height="22"/>
+    <rect x="530" y="400" width="30" height="22"/>
+    <rect x="680" y="220" width="28" height="22"/>
+    <rect x="750" y="320" width="28" height="22"/>
+    <rect x="680" y="420" width="28" height="22"/>
+  </g>
+  <circle cx="210" cy="860" r="16" fill="#f2e2b6"/>
+  <circle cx="690" cy="840" r="16" fill="#f2e2b6"/>
+  <rect x="202" y="860" width="16" height="180" fill="#2a241c"/>
+  <rect x="682" y="840" width="16" height="200" fill="#2a241c"/>
+  <path fill="#121820" d="M0 980 L450 860 L900 1000 L900 1200 L0 1200 Z"/>
+  <path fill="#d9d3c4" d="M430 1000 L470 1000 L520 1180 L380 1180 Z" opacity="0.35"/>
+
+</svg>

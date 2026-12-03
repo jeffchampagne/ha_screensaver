@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1200" viewBox="0 0 2400 1200">
+
+  <defs>
+    <linearGradient id="dune-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f4d7b0"/>
+      <stop offset="100%" stop-color="#e7a37a"/>
+    </linearGradient>
+  </defs>
+  <rect width="2400" height="1200" fill="url(#dune-sky)"/>
+  <circle cx="1880" cy="260" r="70" fill="#fff6e8"/>
+  <path fill="#e0b07a" d="M0 620 C300 520 520 760 860 640 C1200 520 1400 760 1760 620 C2000 530 2200 680 2400 600 L2400 1200 L0 1200 Z"/>
+  <path fill="#c4845a" d="M0 820 C360 700 640 940 1040 800 C1460 650 1700 920 2100 780 C2260 730 2360 800 2400 770 L2400 1200 L0 1200 Z"/>
+  <path fill="#a8643e" d="M0 980 C400 900 700 1080 1200 960 C1700 840 2000 1040 2400 940 L2400 1200 L0 1200 Z"/>
+
+</svg>

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Setup</title>
+    <link rel="stylesheet" href="/css/screen.css" />
+  </head>
+  <body class="setup-body">
+    <main class="setup">
+      <div class="setup-top">
+        <h1>Setup</h1>
+        <a id="done" class="done" href="/">Done</a>
+      </div>
+      <p class="lede">
+        Album and slideshow timing live here, not on the photograph. On the tablet, tap the upper
+        corner, then Setup. That button hides after about 10 seconds. From a phone on the same
+        network, open this page directly.
+      </p>
+
+      <section>
+        <h2>Immich album</h2>
+        <p id="album-help" class="help"></p>
+        <div id="albums" class="choices"></div>
+      </section>
+
+      <section>
+        <h2>Slideshow timing</h2>
+        <p class="help">
+          How long each frame stays up. A frame is the whole screen, one photo or several. Default
+          is 15 seconds, which is what both screens do now.
+        </p>
+        <div id="timing" class="pills"></div>
+      </section>
+
+      <section>
+        <h2>Forecast days</h2>
+        <p class="help">
+          The portrait screen shows 4 days. The landscape screen shows 5. Match screens keeps that.
+          A single number uses the same count on both tablets. The strip always shows that many
+          days. If they do not fit, the type gets smaller, down to a floor. It does not drop a day.
+        </p>
+        <div id="forecast" class="pills"></div>
+      </section>
+
+      <p id="profile-note" class="footnote"></p>
+      <p class="footnote">
+        Indoor temperature, weather, and the Immich address are set on the server, not on this
+        page. Nothing here is typed into the tablet URL.
+      </p>
+    </main>
+    <script src="/js/setup.js" type="module"></script>
+  </body>
+</html>

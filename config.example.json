@@ -1,0 +1,12 @@
+{
+  "immichUrl": "",
+  "immichApiKey": "",
+  "haUrl": "",
+  "haToken": "",
+  "roles": {
+    "indoorTemperature": "",
+    "weather": "",
+    "sun": "",
+    "moon": ""
+  }
+}

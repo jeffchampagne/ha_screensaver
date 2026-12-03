@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+
+  <defs>
+    <linearGradient id="meadow-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d3f78"/>
+      <stop offset="46%" stop-color="#87a0c4"/>
+      <stop offset="72%" stop-color="#f0b27a"/>
+      <stop offset="100%" stop-color="#f6d7b0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#meadow-sky)"/>
+  <circle cx="420" cy="250" r="78" fill="#f7efd8"/>
+  <path fill="#2c3a4a" d="M0 700 C240 640 360 760 560 700 C820 620 980 760 1280 680 C1500 630 1700 720 1920 660 L1920 1080 L0 1080 Z"/>
+  <path fill="#1c2833" d="M0 820 C300 760 480 880 760 820 C1100 740 1400 900 1920 800 L1920 1080 L0 1080 Z"/>
+  <rect x="1180" y="760" width="18" height="70" fill="#142018"/>
+  <path fill="#142018" d="M1100 830 L1189 700 L1278 830 Z"/>
+
+</svg>

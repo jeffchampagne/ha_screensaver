@@ -1,0 +1,290 @@
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadConfig, profileFrom } from "./config.js";
+import { DEMO_READING } from "./demo.js";
+import { pageFrames } from "./frames.js";
+import { createHomeAssistant } from "./ha.js";
+import { createImmich, imageType } from "./immich.js";
+import { createSettings, forecastLength } from "./settings.js";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const publicDir = path.join(root, "public");
+const config = loadConfig(root);
+const settings = createSettings(path.join(config.dataDir, "settings.json"));
+const immich = createImmich(config);
+const home = createHomeAssistant(config);
+
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".ttf": "font/ttf",
+  ".txt": "text/plain; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+};
+
+function send(response, status, body, type = "application/json; charset=utf-8") {
+  const payload = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === "string" ? body : JSON.stringify(body));
+  response.writeHead(status, {
+    "Content-Type": type,
+    "Content-Length": payload.length,
+    "Cache-Control": type.startsWith("application/json") ? "no-store" : "public, max-age=3600",
+  });
+  response.end(payload);
+}
+
+function sendJson(response, status, body) {
+  send(response, status, body, "application/json; charset=utf-8");
+}
+
+function readBody(request) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    request.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > 100_000) {
+        reject(new Error("body"));
+        request.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on("end", () => {
+      if (!chunks.length) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch {
+        reject(new Error("json"));
+      }
+    });
+    request.on("error", reject);
+  });
+}
+
+function reading() {
+  if (config.demoHome) return { ...DEMO_READING, stale: false };
+  return home.snapshot();
+}
+
+async function albumList() {
+  try {
+    return { albums: await immich.listAlbums(), failed: false };
+  } catch {
+    return { albums: [], failed: true };
+  }
+}
+
+function effectiveSettings(profile, albums) {
+  const stored = settings.get(profile);
+  const known = new Set(albums.map((album) => album.id));
+  let albumId = stored.albumId;
+  if (albumId && !known.has(albumId)) albumId = null;
+  if (!albumId && config.demoPhotos && known.has("demo")) albumId = "demo";
+  return { ...stored, albumId };
+}
+
+async function stateFor(profile) {
+  const listed = await albumList();
+  const current = effectiveSettings(profile, listed.albums);
+  const needsSetup = !current.albumId;
+  return {
+    demoPhotos: config.demoPhotos,
+    demoHome: config.demoHome,
+    profile,
+    settings: current,
+    needsSetup,
+    albums: listed.albums,
+    albumsFailed: listed.failed,
+    reading: reading(),
+    forecastLengths: {
+      portrait: forecastLength(current.forecast, true),
+      landscape: forecastLength(current.forecast, false),
+    },
+  };
+}
+
+function withUrls(frame) {
+  return {
+    id: frame.id,
+    fit: frame.fit,
+    name: frame.name,
+    cells: frame.cells.map((cell) => ({
+      ...cell,
+      url: config.demoPhotos || cell.photoId === "demo" ? `/photos/${cell.photoId}.svg` : `/api/photo/${cell.photoId}`,
+    })),
+  };
+}
+
+async function framesFor(url, profile) {
+  const width = Number(url.searchParams.get("width"));
+  const height = Number(url.searchParams.get("height"));
+  if (!(width >= 200) || !(height >= 200) || width > 8000 || height > 8000) {
+    return { status: 400, body: { error: "size" } };
+  }
+  const listed = await albumList();
+  const current = effectiveSettings(profile, listed.albums);
+  if (!current.albumId) {
+    return { status: 200, body: { frames: [], empty: false, needsSetup: true, cursor: 0, seed: 1, total: 0 } };
+  }
+  let photos;
+  try {
+    photos = await immich.photosFor(current.albumId);
+  } catch {
+    return { status: 200, body: { frames: [], failed: true, cursor: 0, seed: 1, total: 0 } };
+  }
+  const skip = new Set(
+    (url.searchParams.get("skip") || "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter((id) => /^[\w-]+$/.test(id)),
+  );
+  const usable = photos.filter((photo) => !skip.has(photo.id));
+  if (!usable.length) {
+    return {
+      status: 200,
+      body: { frames: [], empty: photos.length === 0, failed: photos.length > 0 && usable.length === 0, cursor: 0, seed: 1, total: 0 },
+    };
+  }
+  const seed = Math.max(1, Number(url.searchParams.get("seed")) || 1);
+  const cursor = Math.max(0, Number(url.searchParams.get("cursor")) || 0);
+  const count = Math.min(20, Math.max(1, Number(url.searchParams.get("count")) || 10));
+  const page = pageFrames({
+    photos: usable,
+    screen: { width, height },
+    seed,
+    cursor,
+    count,
+    shuffled: !config.demoPhotos,
+  });
+  return {
+    status: 200,
+    body: {
+      ...page,
+      empty: false,
+      failed: false,
+      frames: page.frames.map(withUrls),
+    },
+  };
+}
+
+function safePublic(urlPath) {
+  const decoded = decodeURIComponent(urlPath.split("?")[0]);
+  const relative = decoded.replace(/^\/+/, "");
+  const file = path.resolve(publicDir, relative);
+  if (!file.startsWith(publicDir + path.sep) && file !== publicDir) return null;
+  return file;
+}
+
+const server = http.createServer(async (request, response) => {
+  try {
+    const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+    const profile = profileFrom(url.searchParams.get("tablet"));
+
+    if (request.method === "GET" && url.pathname === "/api/health") {
+      sendJson(response, 200, { ok: true, demoPhotos: config.demoPhotos, demoHome: config.demoHome });
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/state") {
+      sendJson(response, 200, await stateFor(profile));
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/reading") {
+      sendJson(response, 200, reading());
+      return;
+    }
+
+    if (request.method === "PUT" && url.pathname === "/api/settings") {
+      const patch = await readBody(request);
+      const listed = await albumList();
+      if (Object.prototype.hasOwnProperty.call(patch, "albumId") && patch.albumId) {
+        const known = new Set(listed.albums.map((album) => album.id));
+        if (!known.has(patch.albumId)) {
+          sendJson(response, 400, { error: "album" });
+          return;
+        }
+      }
+      try {
+        const saved = settings.set(profile, patch);
+        const current = effectiveSettings(profile, listed.albums);
+        sendJson(response, 200, {
+          settings: { ...saved, albumId: current.albumId },
+          needsSetup: !current.albumId,
+          forecastLengths: {
+            portrait: forecastLength(current.forecast, true),
+            landscape: forecastLength(current.forecast, false),
+          },
+        });
+      } catch {
+        sendJson(response, 400, { error: "settings" });
+      }
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/frames") {
+      const result = await framesFor(url, profile);
+      sendJson(response, result.status, result.body);
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname.startsWith("/api/photo/")) {
+      const id = url.pathname.slice("/api/photo/".length);
+      if (config.demoPhotos || !/^[\w-]+$/.test(id)) {
+        sendJson(response, 404, { error: "photo" });
+        return;
+      }
+      try {
+        const file = await immich.photoPath(id);
+        if (!file) {
+          sendJson(response, 404, { error: "photo" });
+          return;
+        }
+        send(response, 200, fs.readFileSync(file), imageType(file));
+      } catch {
+        sendJson(response, 404, { error: "photo" });
+      }
+      return;
+    }
+
+    if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
+      send(response, 200, fs.readFileSync(path.join(publicDir, "index.html")), TYPES[".html"]);
+      return;
+    }
+
+    if (request.method === "GET" && (url.pathname === "/setup" || url.pathname === "/setup.html")) {
+      send(response, 200, fs.readFileSync(path.join(publicDir, "setup.html")), TYPES[".html"]);
+      return;
+    }
+
+    if (request.method === "GET") {
+      const file = safePublic(url.pathname);
+      if (file && fs.existsSync(file) && fs.statSync(file).isFile()) {
+        const ext = path.extname(file).toLowerCase();
+        send(response, 200, fs.readFileSync(file), TYPES[ext] || "application/octet-stream");
+        return;
+      }
+    }
+
+    sendJson(response, 404, { error: "not-found" });
+  } catch {
+    sendJson(response, 500, { error: "server" });
+  }
+});
+
+home.start();
+server.listen(config.port, "0.0.0.0", () => {
+  const photos = config.demoPhotos ? "demo photos" : "Immich";
+  const weather = config.demoHome ? "demo weather" : "Home Assistant";
+  console.log(`Screensaver listening on http://0.0.0.0:${config.port} (${photos}, ${weather})`);
+});

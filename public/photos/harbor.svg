@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="1000" viewBox="0 0 1180 1000">
+
+  <defs>
+    <linearGradient id="harbor-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6e8eae"/>
+      <stop offset="42%" stop-color="#e7b48a"/>
+      <stop offset="70%" stop-color="#1d3a52"/>
+      <stop offset="100%" stop-color="#102433"/>
+    </linearGradient>
+  </defs>
+  <rect width="1180" height="1000" fill="url(#harbor-sky)"/>
+  <circle cx="860" cy="210" r="64" fill="#f6e2c4"/>
+  <path fill="#163044" d="M0 560 C180 520 260 600 420 560 C620 510 760 600 980 540 C1080 512 1140 530 1180 520 L1180 1000 L0 1000 Z"/>
+  <g fill="#0e1c28">
+    <rect x="180" y="500" width="18" height="220"/>
+    <rect x="360" y="530" width="16" height="200"/>
+    <rect x="540" y="490" width="18" height="240"/>
+    <rect x="760" y="520" width="16" height="210"/>
+  </g>
+  <path fill="#c9844a" d="M640 640 L860 600 L900 680 L680 710 Z"/>
+  <rect x="820" y="560" width="8" height="90" fill="#1b1b1b"/>
+  <path fill="#d7e4ee" d="M80 700 C200 680 280 730 400 700 C560 660 700 740 900 690 C1020 660 1100 700 1180 680 L1180 760 C1000 790 860 730 700 770 C520 820 360 740 180 780 C100 796 40 770 0 760 Z" opacity="0.35"/>
+
+</svg>
