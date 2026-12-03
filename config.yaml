@@ -1,0 +1,34 @@
+name: Screensaver
+version: "0.1.0"
+slug: screensaver
+description: Tablet screensaver with Immich photos and Home Assistant weather
+arch:
+  - aarch64
+  - amd64
+  - armv7
+init: false
+startup: services
+boot: manual
+url: https://github.com/jeffchampagne/ha_screensaver
+ports:
+  8787/tcp: 8787
+ports_description:
+  8787/tcp: Screensaver page and editor
+options:
+  ha_url: ""
+  ha_token: ""
+  immich_url: ""
+  immich_key: ""
+  port: 8787
+schema:
+  ha_url: str?
+  ha_token: password?
+  immich_url: str?
+  immich_key: password?
+  port: port
+# Example roles. These are placeholders, not secrets, and they are not panel options.
+# Leave the moon blank so the page computes the phase.
+# indoor: sensor.indoor_temperature
+# weather: weather.local
+# sun: sun.local
+# moon:

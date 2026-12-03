@@ -5,13 +5,12 @@ WORKDIR /app
 COPY package.json ./
 COPY src ./src
 COPY public ./public
+COPY addon/run.sh /run.sh
 
-RUN mkdir -p /app/data && chown -R node:node /app
-
-USER node
+RUN chmod +x /run.sh && mkdir -p /app/data && chown -R node:node /app
 
 ENV PORT=8787
 EXPOSE 8787
 VOLUME ["/app/data"]
 
-CMD ["node", "src/server.js"]
+CMD ["/run.sh"]

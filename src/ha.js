@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { moonPhase, phaseLabel } from "./moon.js";
 
 const NY = "America/New_York";
@@ -69,6 +71,28 @@ function roundOrNull(value) {
   return Number.isFinite(number) ? Math.round(number) : null;
 }
 
+// After sunset, the sun entity's next_setting is tomorrow. Keep the clock time already
+// learned for today. If this process never saw it, use the clock time still on
+// the entity so the line does not go blank for the rest of the evening.
+export function chooseSunset({ nextSetting, now = new Date(), remembered = null }) {
+  const today = nyKey(now);
+  const kept = remembered && remembered.day === today && remembered.label
+    ? { day: today, label: String(remembered.label) }
+    : null;
+  const when = nextSetting ? new Date(nextSetting) : null;
+  const valid = Boolean(when && !Number.isNaN(when.getTime()));
+  if (valid && nyKey(when) === today) {
+    const label = formatClock(when);
+    return { sunset: label, sunsetDay: today, remembered: { day: today, label } };
+  }
+  if (kept) return { sunset: kept.label, sunsetDay: today, remembered: kept };
+  if (valid) {
+    const label = formatClock(when);
+    return { sunset: label, sunsetDay: today, remembered: { day: today, label } };
+  }
+  return { sunset: null, sunsetDay: null, remembered: null };
+}
+
 async function haFetch(config, path, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
@@ -105,6 +129,16 @@ function forecastRows(payload, entity) {
   return piles.find((rows) => rows.length) || piles[0] || [];
 }
 
+function readRemembered(dataDir) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(dataDir, "sunset.json"), "utf8"));
+    if (!parsed || typeof parsed.day !== "string" || typeof parsed.label !== "string") return null;
+    return { day: parsed.day, label: parsed.label };
+  } catch {
+    return null;
+  }
+}
+
 export function createHomeAssistant(config) {
   const roles = config.roles;
   let indoor = null;
@@ -112,6 +146,7 @@ export function createHomeAssistant(config) {
   let forecast = [];
   let sunset = null;
   let sunsetDay = null;
+  let remembered = readRemembered(config.dataDir);
   let moon = null;
   let lastOk = null;
   let firstFail = null;
@@ -164,21 +199,32 @@ export function createHomeAssistant(config) {
     }
   }
 
+  function applySunset(nextSetting) {
+    const choice = chooseSunset({ nextSetting, now: new Date(), remembered });
+    sunset = choice.sunset;
+    sunsetDay = choice.sunsetDay;
+    const previous = remembered;
+    remembered = choice.remembered;
+    if (!remembered) return;
+    if (previous && previous.day === remembered.day && previous.label === remembered.label) return;
+    try {
+      fs.mkdirSync(config.dataDir, { recursive: true });
+      const file = path.join(config.dataDir, "sunset.json");
+      const temp = `${file}.tmp`;
+      fs.writeFileSync(temp, JSON.stringify(remembered));
+      fs.renameSync(temp, file);
+    } catch {
+      // The page still keeps the sunset in memory.
+    }
+  }
+
+  applySunset(null);
+
   async function refreshSun() {
     if (!roles.sun) return;
     const state = await haFetch(config, `/api/states/${encodeURIComponent(roles.sun)}`);
-    const next = state.attributes?.next_setting || state.attributes?.next_dusk;
-    if (!next) return;
-    const when = new Date(next);
-    if (Number.isNaN(when.getTime())) return;
-    const today = nyKey(new Date());
-    if (nyKey(when) === today) {
-      sunset = formatClock(when);
-      sunsetDay = today;
-      return;
-    }
-    if (sunsetDay === today) return;
-    sunset = null;
+    const next = state.attributes?.next_setting || state.attributes?.next_dusk || null;
+    applySunset(next);
   }
 
   async function refreshMoon() {

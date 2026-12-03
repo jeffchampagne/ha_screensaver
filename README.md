@@ -31,19 +31,31 @@ Copy `config.example.json` to `config.json`, or set environment variables. Leave
 | `HA_INDOOR_TEMPERATURE` | Indoor temperature entity |
 | `HA_WEATHER` | Weather entity |
 | `HA_SUN` | Sun entity |
-| `HA_MOON` | Moon entity, optional |
+| `HA_MOON` | Moon entity, optional. Leave blank and the page computes the phase |
 | `PORT` | Listen port, default 8787 |
 
-`config.json` and `data/` are not committed. Saved slideshow settings live in `data/settings.json`.
+Generic placeholders are `sensor.indoor_temperature`, `weather.local`, and `sun.local`. Leave the moon blank. Those ids are examples, not secrets.
+
+`config.json` and `data/` are not committed. Saved slideshow settings live in `data/settings.json`. Once the sun entity's next setting rolls to tomorrow, the page keeps the sunset clock it learned for today. A process that starts after that roll shows the clock time still on the sun entity instead of dropping the line. The remembered time is stored in `data/sunset.json`.
 
 ## Docker
 
-The container is meant to run beside Home Assistant. This repo does not install it.
+The image is the same one the add-on builds. This repo does not install or start it.
 
 ```bash
 docker build -t ha-screensaver .
 docker run --rm -p 8787:8787 -v ha-screensaver-data:/app/data --env-file .env ha-screensaver
 ```
+
+## Home Assistant add-on
+
+The add-on is this folder. `config.yaml` names it Screensaver, slug `screensaver`, and publishes port 8787. The configuration panel has the Home Assistant URL, the token, the Immich URL, the Immich key, and the port. All of the secrets start blank, which leaves the page in demo mode. The editor stays at `/edit`.
+
+To install it as a local add-on, copy this repository to `/addons/screensaver` on the Home Assistant machine so `config.yaml` and the `Dockerfile` are in that folder. Then open Settings, Add-ons, Add-on store, and reload the store from the menu. Screensaver shows up under local add-ons. Start it from that page. Nothing in this repo installs it or restarts Home Assistant.
+
+The panel port is the port the server listens on. The add-on publishes 8787 on the host. If you change the port, set the add-on network port to the same number. The page is `http://<home-assistant-host>:8787/`.
+
+Example roles are comments in `config.yaml`, not filled-in options: indoor `sensor.indoor_temperature`, weather `weather.local`, sun `sun.local`, moon blank.
 
 ## Frames
 
