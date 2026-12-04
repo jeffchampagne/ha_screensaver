@@ -20,6 +20,7 @@ export function applyAddonOptions(config, options) {
   const immichKey = text(options.immich_key);
   const port = Number(options.port);
   if (haUrl) config.haUrl = haUrl;
+  else if (!config.haUrl) config.haUrl = "http://supervisor/core";
   if (haToken) config.haToken = haToken;
   if (immichUrl) config.immichUrl = immichUrl;
   if (immichKey) config.immichApiKey = immichKey;

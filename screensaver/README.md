@@ -4,4 +4,8 @@ A tablet page for Immich photos and Home Assistant weather. The configuration pa
 
 Entity ids are not part of this add-on. On the setup page, pick the indoor temperature, weather, sun, and optional moon entities. Moon starts blank, and the page computes the phase.
 
-The page is published on port 8787. The editor is `/edit`.
+The page is http://<home-assistant-host>:8787/
+The editor is http://<home-assistant-host>:8787/edit
+Setup is http://<home-assistant-host>:8787/setup
+
+A blank ha_url uses http://supervisor/core. ha_token is still required for live data.

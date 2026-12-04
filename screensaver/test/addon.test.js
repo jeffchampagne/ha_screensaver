@@ -73,6 +73,8 @@ test("blank add-on options keep demo mode", () => {
   process.env.ADDON_OPTIONS = file;
   try {
     const config = loadConfig(dir);
+    assert.equal(config.haUrl, "http://supervisor/core");
+    assert.equal(config.haToken, "");
     assert.equal(config.demoHome, true);
     assert.equal(config.demoPhotos, true);
     assert.equal(config.port, 8787);
