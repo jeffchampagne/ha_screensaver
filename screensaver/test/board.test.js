@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { defaultLayout, normalizeLayout } from "../src/board.js";
-import { fitFontSize, PERIOD_SCALE, TEXT_LINE } from "../public/js/fit.js";
-import { activeLocks, applyLock, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock } from "../public/js/locks.js";
+import { fitClockSize, fitFontSize, PERIOD_SCALE, TEXT_LINE } from "../public/js/fit.js";
+import { activeLocks, applyLock, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock, snapResize } from "../public/js/locks.js";
 import { createSettings } from "../src/settings.js";
 
 test("the built-in layout has the screensaver's own elements in both shapes", () => {
@@ -161,6 +161,31 @@ test("a mutual clock and date attach keeps the lower one and the side it sits on
   assert.equal(fixed.edge, "bottom");
   const raised = applyLock({ ...date, lock: fixed }, { ...anchor, bottom: 0.1 });
   assert.ok(raised.y < date.y);
+});
+
+test("a tall clock box fills its height instead of staying small", () => {
+  const wideLimit = fitFontSize(200, 400, 280, 84, 100);
+  const filled = fitClockSize(200, 400, 280, 84, 100);
+  assert.equal(wideLimit, 71.43);
+  assert.equal(filled, 476.19);
+  assert.ok(filled > wideLimit);
+  const css = fs.readFileSync(new URL("../public/css/screen.css", import.meta.url), "utf8");
+  assert.match(css, /widget\[data-type="clock"\] \.widget-body \{ overflow: visible; \}/);
+  assert.match(css, /locked\[data-lock-edge="bottom"\]/);
+  assert.match(css, /locked\[data-lock-edge="top"\]/);
+});
+
+test("resizing near another box snaps width or height to match", () => {
+  const clock = { x: 0.1, y: 0.1, w: 0.3, h: 0.2 };
+  const date = { x: 0.41, y: 0.31, w: 0.5, h: 0.08 };
+  const wider = snapResize({ ...clock, w: 0.31 }, [date], "e");
+  assert.equal(wider.w, 0.5);
+  assert.equal(wider.x, 0.1);
+  const taller = snapResize({ ...clock, h: 0.21 }, [date], "s");
+  assert.equal(taller.h, 0.08);
+  assert.equal(taller.y, 0.1);
+  const alone = snapResize({ ...clock, w: 0.5 }, [date], "e");
+  assert.equal(alone.w, 0.5);
 });
 
 test("the clock font grows until the time block fills its box", () => {

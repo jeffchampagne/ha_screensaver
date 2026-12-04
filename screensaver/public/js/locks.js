@@ -138,6 +138,69 @@ export function activeLocks(elements) {
   return elements.filter((element) => element.lock && !drop.has(element.id));
 }
 
+const SNAP = 0.012;
+
+function clampBox(box) {
+  const w = Math.min(1, Math.max(0.08, box.w));
+  const h = Math.min(1, Math.max(0.02, box.h));
+  const x = Math.min(Math.max(0, box.x), Math.max(0, 1 - w));
+  const y = Math.min(Math.max(0, box.y), Math.max(0, 1 - h));
+  return { x: round(x), y: round(y), w: round(w), h: round(h) };
+}
+
+// Resizing near another box matches its width or its height.
+// A nearby left or right edge matches width. A nearby top or bottom matches height.
+export function snapResize(box, others, corner, snap = SNAP) {
+  if (!box || !corner) return box;
+  const right = box.x + box.w;
+  const bottom = box.y + box.h;
+  let matchW = null;
+  let matchH = null;
+  let bestW = snap;
+  let bestH = snap;
+  const vertical = corner.includes("e") || corner.includes("w");
+  const horizontal = corner.includes("n") || corner.includes("s");
+  for (const other of others || []) {
+    if (!other || other === box) continue;
+    if (vertical) {
+      const edges = [box.x, right];
+      const targets = [other.x, other.x + other.w];
+      for (const edge of edges) {
+        for (const target of targets) {
+          const distance = Math.abs(edge - target);
+          if (distance <= bestW) {
+            bestW = distance;
+            matchW = other.w;
+          }
+        }
+      }
+    }
+    if (horizontal) {
+      const edges = [box.y, bottom];
+      const targets = [other.y, other.y + other.h];
+      for (const edge of edges) {
+        for (const target of targets) {
+          const distance = Math.abs(edge - target);
+          if (distance <= bestH) {
+            bestH = distance;
+            matchH = other.h;
+          }
+        }
+      }
+    }
+  }
+  const next = { x: box.x, y: box.y, w: box.w, h: box.h };
+  if (matchW > 0) {
+    if (corner.includes("w") && !corner.includes("e")) next.x = right - matchW;
+    next.w = matchW;
+  }
+  if (matchH > 0) {
+    if (corner.includes("n") && !corner.includes("s")) next.y = bottom - matchH;
+    next.h = matchH;
+  }
+  return clampBox(next);
+}
+
 export function lockOrder(elements) {
   const locked = elements.filter((element) => element.lock);
   const byId = new Map(locked.map((element) => [element.id, element]));

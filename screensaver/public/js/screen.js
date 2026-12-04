@@ -1,6 +1,6 @@
 import { climateIcon, moonIcon, weatherIcon } from "./icons.js";
-import { fitFontSize, PERIOD_SCALE, TEXT_LINE } from "./fit.js";
-import { activeLocks, applyLock, captureClockDate, lockGap, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock } from "./locks.js";
+import { fitClockSize, fitFontSize, PERIOD_SCALE, TEXT_LINE } from "./fit.js";
+import { activeLocks, applyLock, captureClockDate, lockGap, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock, snapResize } from "./locks.js";
 
 const params = new URLSearchParams(location.search);
 const tablet = params.get("tablet");
@@ -196,8 +196,12 @@ function fitClock(widget, element) {
     period.hidden = element.hour12 === false;
     if (element.hour12 !== false) period.textContent = "AM";
   }
+  type.style.maxWidth = "none";
+  type.style.width = "max-content";
   type.style.fontSize = "100px";
-  const size = fitFontSize(boxW, boxH, type.scrollWidth, type.getBoundingClientRect().height, 100);
+  const size = fitClockSize(boxW, boxH, type.scrollWidth, type.getBoundingClientRect().height, 100);
+  type.style.maxWidth = "";
+  type.style.width = "";
   hm.textContent = saved.hm;
   if (period) {
     period.textContent = saved.period;
@@ -491,7 +495,11 @@ function addChrome(widget, element) {
       if (ev.pointerId !== event.pointerId) return;
       const dx = (ev.clientX - startX) / rect.width;
       const dy = (ev.clientY - startY) / rect.height;
-      if (handle) Object.assign(element, resized(orig, handle.dataset.corner, dx, dy));
+      if (handle) {
+        const raw = resized(orig, handle.dataset.corner, dx, dy);
+        const others = elements.filter((item) => item !== element);
+        Object.assign(element, snapResize(raw, others, handle.dataset.corner));
+      }
       else {
         element.x = Math.min(Math.max(0, orig.x + dx), 1 - orig.w);
         element.y = Math.min(Math.max(0, orig.y + dy), 1 - orig.h);
@@ -740,6 +748,32 @@ function applyLocks(skipId) {
     element.y = next.y;
     const widget = board.querySelector(`[data-id="${CSS.escape(element.id)}"]`);
     if (widget) place(widget, element);
+  }
+  paintLockMarks();
+}
+
+const OPPOSITE_EDGE = { bottom: "top", top: "bottom", left: "right", right: "left" };
+
+function paintLockMarks() {
+  const byId = new Map(elements.map((item) => [item.id, item]));
+  for (const widget of board.querySelectorAll(".widget")) {
+    widget.classList.remove("locked");
+    delete widget.dataset.lockEdge;
+  }
+  for (const element of elements) {
+    if (!element.lock) continue;
+    const anchor = byId.get(element.lock.id);
+    if (!anchor) continue;
+    const anchorWidget = board.querySelector(`[data-id="${CSS.escape(anchor.id)}"]`);
+    const follower = board.querySelector(`[data-id="${CSS.escape(element.id)}"]`);
+    if (anchorWidget) {
+      anchorWidget.classList.add("locked");
+      anchorWidget.dataset.lockEdge = element.lock.edge;
+    }
+    if (follower) {
+      follower.classList.add("locked");
+      follower.dataset.lockEdge = OPPOSITE_EDGE[element.lock.edge] || element.lock.edge;
+    }
   }
 }
 

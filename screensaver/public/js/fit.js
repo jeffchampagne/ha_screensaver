@@ -18,3 +18,13 @@ export function fitFontSize(boxWidth, boxHeight, textWidth, textHeight, probe) {
   const scale = Math.min(boxW / textW, boxH / textH);
   return Math.round(base * scale * 100) / 100;
 }
+
+// The clock digits fill the box height. Width can be the smaller ratio and
+// still leave a tall box mostly empty, which is the gap above the date.
+export function fitClockSize(boxWidth, boxHeight, textWidth, textHeight, probe) {
+  const boxH = Number(boxHeight);
+  const textH = Number(textHeight);
+  const base = Number(probe);
+  if (!(Number(boxWidth) > 0) || !(boxH > 0) || !(Number(textWidth) > 0) || !(textH > 0) || !(base > 0)) return null;
+  return Math.round(base * (boxH / textH) * 100) / 100;
+}
