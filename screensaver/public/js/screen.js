@@ -1,6 +1,6 @@
 import { climateIcon, moonIcon, weatherIcon } from "./icons.js";
 import { fitClockSize, fitFontSize, PERIOD_SCALE, TEXT_LINE } from "./fit.js";
-import { activeLocks, applyLock, captureClockDate, lockGap, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock, snapResize } from "./locks.js";
+import { activeLocks, applyLock, captureClockDate, lockGap, lockJoin, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock, snapMove, snapResize } from "./locks.js";
 
 const params = new URLSearchParams(location.search);
 const tablet = params.get("tablet");
@@ -501,8 +501,11 @@ function addChrome(widget, element) {
         Object.assign(element, snapResize(raw, others, handle.dataset.corner));
       }
       else {
-        element.x = Math.min(Math.max(0, orig.x + dx), 1 - orig.w);
-        element.y = Math.min(Math.max(0, orig.y + dy), 1 - orig.h);
+        const raw = { x: orig.x + dx, y: orig.y + dy, w: orig.w, h: orig.h };
+        const others = elements.filter((item) => item !== element);
+        const snapped = snapMove(raw, others);
+        element.x = snapped.x;
+        element.y = snapped.y;
       }
       place(widget, element);
       scaleWidget(widget, element);
@@ -754,8 +757,32 @@ function applyLocks(skipId) {
 
 const OPPOSITE_EDGE = { bottom: "top", top: "bottom", left: "right", right: "left" };
 
+const LOCK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10V8a5 5 0 0 1 10 0v2h1.2A1.8 1.8 0 0 1 20 11.8v7.4a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 19.2v-7.4A1.8 1.8 0 0 1 5.8 10H7zm2 0h6V8a3 3 0 0 0-6 0v2z"/></svg>';
+
+function svgLine(from, to) {
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+  line.setAttribute("x1", String(from.x * 100));
+  line.setAttribute("y1", String(from.y * 100));
+  line.setAttribute("x2", String(to.x * 100));
+  line.setAttribute("y2", String(to.y * 100));
+  return line;
+}
+
+function unlockPair(element, anchor) {
+  delete element.lock;
+  if (anchor?.lock?.id === element.id) delete anchor.lock;
+  customLayout = true;
+  applyLocks();
+  saveLayout();
+  if (options && !options.hidden) {
+    const selected = elements.find((item) => item.id === selectedId);
+    if (selected) openOptions(selected);
+  }
+}
+
 function paintLockMarks() {
   const byId = new Map(elements.map((item) => [item.id, item]));
+  board.querySelectorAll(".lock-link, .lock-join").forEach((node) => node.remove());
   for (const widget of board.querySelectorAll(".widget")) {
     widget.classList.remove("locked");
     delete widget.dataset.lockEdge;
@@ -774,6 +801,31 @@ function paintLockMarks() {
       follower.classList.add("locked");
       follower.dataset.lockEdge = OPPOSITE_EDGE[element.lock.edge] || element.lock.edge;
     }
+    if (!editing) continue;
+    const join = lockJoin(anchor, element);
+    if (!join) continue;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.classList.add("lock-link");
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.append(svgLine(join.anchor, join.lock), svgLine(join.lock, join.follower));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "lock-join";
+    button.style.left = `${join.lock.x * 100}%`;
+    button.style.top = `${join.lock.y * 100}%`;
+    button.setAttribute("aria-label", "Unlock");
+    button.innerHTML = LOCK_ICON;
+    button.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      unlockPair(element, anchor);
+    });
+    board.append(svg, button);
   }
 }
 

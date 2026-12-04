@@ -916,6 +916,41 @@ body.editing .widget.locked[data-lock-edge="bottom"] { box-shadow: inset 0 -4px 
 body.editing .widget.locked[data-lock-edge="left"] { box-shadow: inset 4px 0 0 #7eb6ff; }
 body.editing .widget.locked[data-lock-edge="right"] { box-shadow: inset -4px 0 0 #7eb6ff; }
 
+.lock-link {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.lock-link line {
+  stroke: #7eb6ff;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.lock-join {
+  position: absolute;
+  z-index: 6;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid #7eb6ff;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  cursor: pointer;
+}
+
+.lock-join svg { width: 16px; height: 16px; display: block; }
+
 body.editing .widget.dragging { cursor: grabbing; }
 
 .icon-btn, .handle { display: none; }

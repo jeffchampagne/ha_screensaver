@@ -148,57 +148,124 @@ function clampBox(box) {
   return { x: round(x), y: round(y), w: round(w), h: round(h) };
 }
 
-// Resizing near another box matches its width or its height.
-// A nearby left or right edge matches width. A nearby top or bottom matches height.
+function nearestEdgeTarget(edge, others, axis, snap) {
+  let best = Infinity;
+  let match = null;
+  for (const other of others || []) {
+    if (!other) continue;
+    const targets = axis === "x"
+      ? [other.x, other.x + other.w]
+      : [other.y, other.y + other.h];
+    for (const target of targets) {
+      const distance = Math.abs(edge - target);
+      if (distance <= snap && distance < best) {
+        best = distance;
+        match = { target, size: axis === "x" ? other.w : other.h };
+      }
+    }
+  }
+  return match;
+}
+
+// Only the edge being dragged can snap, and only while the pointer is still
+// inside the snap distance. Past that, the box follows the pointer again.
+// A left or right drag matches width. A top or bottom drag matches height.
 export function snapResize(box, others, corner, snap = SNAP) {
   if (!box || !corner) return box;
   const right = box.x + box.w;
   const bottom = box.y + box.h;
-  let matchW = null;
-  let matchH = null;
-  let bestW = snap;
-  let bestH = snap;
-  const vertical = corner.includes("e") || corner.includes("w");
-  const horizontal = corner.includes("n") || corner.includes("s");
-  for (const other of others || []) {
-    if (!other || other === box) continue;
-    if (vertical) {
-      const edges = [box.x, right];
-      const targets = [other.x, other.x + other.w];
-      for (const edge of edges) {
-        for (const target of targets) {
-          const distance = Math.abs(edge - target);
-          if (distance <= bestW) {
-            bestW = distance;
-            matchW = other.w;
-          }
-        }
-      }
-    }
-    if (horizontal) {
-      const edges = [box.y, bottom];
-      const targets = [other.y, other.y + other.h];
-      for (const edge of edges) {
-        for (const target of targets) {
-          const distance = Math.abs(edge - target);
-          if (distance <= bestH) {
-            bestH = distance;
-            matchH = other.h;
-          }
-        }
-      }
-    }
-  }
   const next = { x: box.x, y: box.y, w: box.w, h: box.h };
-  if (matchW > 0) {
-    if (corner.includes("w") && !corner.includes("e")) next.x = right - matchW;
-    next.w = matchW;
+  if (corner.includes("e") || corner.includes("w")) {
+    const west = corner.includes("w");
+    const hit = nearestEdgeTarget(west ? box.x : right, others, "x", snap);
+    if (hit?.size > 0) {
+      if (west) next.x = right - hit.size;
+      next.w = hit.size;
+    }
   }
-  if (matchH > 0) {
-    if (corner.includes("n") && !corner.includes("s")) next.y = bottom - matchH;
-    next.h = matchH;
+  if (corner.includes("n") || corner.includes("s")) {
+    const north = corner.includes("n");
+    const hit = nearestEdgeTarget(north ? box.y : bottom, others, "y", snap);
+    if (hit?.size > 0) {
+      if (north) next.y = bottom - hit.size;
+      next.h = hit.size;
+    }
   }
   return clampBox(next);
+}
+
+// Moving snaps a box's left, right, top, or bottom to the nearest matching
+// edge. The raw pointer position is what leaves the snap.
+export function snapMove(box, others, snap = SNAP) {
+  if (!box) return box;
+  const right = box.x + box.w;
+  const bottom = box.y + box.h;
+  let x = box.x;
+  let y = box.y;
+  let bestX = Infinity;
+  let bestY = Infinity;
+  for (const other of others || []) {
+    if (!other) continue;
+    const pairs = [
+      [box.x, other.x],
+      [box.x, other.x + other.w],
+      [right, other.x],
+      [right, other.x + other.w],
+    ];
+    for (const [edge, target] of pairs) {
+      const distance = Math.abs(edge - target);
+      if (distance <= snap && distance < bestX) {
+        bestX = distance;
+        x = box.x + (target - edge);
+      }
+    }
+    const vertical = [
+      [box.y, other.y],
+      [box.y, other.y + other.h],
+      [bottom, other.y],
+      [bottom, other.y + other.h],
+    ];
+    for (const [edge, target] of vertical) {
+      const distance = Math.abs(edge - target);
+      if (distance <= snap && distance < bestY) {
+        bestY = distance;
+        y = box.y + (target - edge);
+      }
+    }
+  }
+  const w = box.w;
+  const h = box.h;
+  return {
+    x: round(Math.min(Math.max(0, x), Math.max(0, 1 - w))),
+    y: round(Math.min(Math.max(0, y), Math.max(0, 1 - h))),
+    w: round(w),
+    h: round(h),
+  };
+}
+
+const OPPOSITE_EDGE = { bottom: "top", top: "bottom", left: "right", right: "left" };
+
+function edgePoint(box, edge) {
+  const x = box.x + box.w / 2;
+  const y = box.y + box.h / 2;
+  if (edge === "left") return { x: box.x, y };
+  if (edge === "right") return { x: box.x + box.w, y };
+  if (edge === "top") return { x, y: box.y };
+  return { x, y: box.y + box.h };
+}
+
+// The lock sits halfway between the facing edges. Moving either box lengthens the span.
+export function lockJoin(anchor, follower) {
+  const edge = follower?.lock?.edge;
+  const other = OPPOSITE_EDGE[edge];
+  if (!anchor || !follower || !other) return null;
+  const from = edgePoint(anchor, edge);
+  const to = edgePoint(follower, other);
+  return {
+    anchor: from,
+    follower: to,
+    lock: { x: round((from.x + to.x) / 2), y: round((from.y + to.y) / 2) },
+  };
 }
 
 export function lockOrder(elements) {

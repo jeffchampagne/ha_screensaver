@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { defaultLayout, normalizeLayout } from "../src/board.js";
 import { fitClockSize, fitFontSize, PERIOD_SCALE, TEXT_LINE } from "../public/js/fit.js";
-import { activeLocks, applyLock, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock, snapResize } from "../public/js/locks.js";
+import { activeLocks, applyLock, lockJoin, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock, snapMove, snapResize } from "../public/js/locks.js";
 import { createSettings } from "../src/settings.js";
 
 test("the built-in layout has the screensaver's own elements in both shapes", () => {
@@ -184,8 +184,47 @@ test("resizing near another box snaps width or height to match", () => {
   const taller = snapResize({ ...clock, h: 0.21 }, [date], "s");
   assert.equal(taller.h, 0.08);
   assert.equal(taller.y, 0.1);
+  const bottom = snapResize({ ...clock, h: 0.21 }, [date], "se");
+  assert.equal(bottom.h, 0.08);
+  assert.equal(bottom.y, 0.1);
+  const past = snapResize({ ...clock, w: 0.36 }, [date], "e");
+  assert.equal(past.w, 0.36);
+  const bottomPast = snapResize({ x: 0.1, y: 0.1, w: 0.3, h: 0.4 }, [{ x: 0.8, y: 0.1, w: 0.1, h: 0.5 }], "s");
+  assert.equal(bottomPast.h, 0.4);
+  assert.equal(bottomPast.y, 0.1);
   const alone = snapResize({ ...clock, w: 0.5 }, [date], "e");
   assert.equal(alone.w, 0.5);
+});
+
+test("moving snaps to a nearby edge and can leave it", () => {
+  const other = { x: 0.2, y: 0.4, w: 0.3, h: 0.1 };
+  const left = snapMove({ x: 0.208, y: 0.1, w: 0.25, h: 0.08 }, [other]);
+  assert.equal(left.x, 0.2);
+  assert.equal(left.y, 0.1);
+  const right = snapMove({ x: 0.19, y: 0.1, w: 0.3, h: 0.08 }, [other]);
+  assert.equal(right.x, 0.2);
+  const top = snapMove({ x: 0.5, y: 0.392, w: 0.2, h: 0.08 }, [other]);
+  assert.equal(top.y, 0.4);
+  const bottom = snapMove({ x: 0.5, y: 0.43, w: 0.2, h: 0.06 }, [other]);
+  assert.equal(bottom.y, 0.44);
+  const past = snapMove({ x: 0.28, y: 0.1, w: 0.25, h: 0.08 }, [other]);
+  assert.equal(past.x, 0.28);
+  assert.equal(past.y, 0.1);
+});
+
+test("the lock sits between attached boxes and the lines grow when they separate", () => {
+  const clock = { id: "clock", x: 0.1, y: 0.1, w: 0.4, h: 0.1 };
+  const date = { id: "date", x: 0.12, y: 0.24, w: 0.36, h: 0.05, lock: { id: "clock", edge: "bottom", gap: 0.04 } };
+  const joined = lockJoin(clock, date);
+  assert.equal(joined.anchor.y, 0.2);
+  assert.equal(joined.follower.y, 0.24);
+  assert.equal(joined.lock.y, 0.22);
+  const apart = lockJoin(clock, { ...date, y: 0.5 });
+  assert.equal(apart.lock.y, 0.35);
+  assert.ok(apart.follower.y - apart.anchor.y > joined.follower.y - joined.anchor.y);
+  const css = fs.readFileSync(new URL("../public/css/screen.css", import.meta.url), "utf8");
+  assert.match(css, /\.lock-join/);
+  assert.match(css, /\.lock-link/);
 });
 
 test("the clock font grows until the time block fills its box", () => {
