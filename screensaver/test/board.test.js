@@ -109,6 +109,16 @@ test("the clock font grows until the time block fills its box", () => {
   assert.equal(fitFontSize(0, 100, 280, 84, 100), null);
 });
 
+test("a date line and an indoor line fill their boxes the same way the clock does", () => {
+  const date = fitFontSize(640, 54, 420, 90, 100);
+  assert.equal(date, 60);
+  assert.ok(Math.abs(90 * (date / 100) - 54) < 0.02);
+  const indoor = fitFontSize(240, 160, 90, 90, 100);
+  assert.equal(indoor, 177.78);
+  assert.ok(Math.abs(90 * (indoor / 100) - 160) < 0.02);
+  assert.equal(PERIOD_SCALE, 0.5);
+});
+
 test("layout is stored with the other settings and survives a new process", () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "screen-")), "settings.json");
   const first = createSettings(file);

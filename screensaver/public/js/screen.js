@@ -163,6 +163,10 @@ function scaleWidget(widget, element) {
     fitClock(widget, element);
     return;
   }
+  if (element.type === "date" || element.type === "indoor") {
+    fitLine(widget, element);
+    return;
+  }
   const base = baseElement(element.type);
   const scale = base ? Math.max(0.35, Math.min(element.w / base.w, element.h / base.h)) : 1;
   if (element.type === "weather") {
@@ -177,14 +181,6 @@ function scaleWidget(widget, element) {
     wrap.style.transform = Math.abs(next - 1) < 0.03 ? "" : `scale(${next})`;
     return;
   }
-  if (element.type === "indoor") {
-    const stack = widget.querySelector(".indoor-stack");
-    if (stack) stack.style.fontSize = `calc(var(--indoor) * ${scale.toFixed(3)})`;
-    return;
-  }
-  const type = widget.querySelector(".scale-type");
-  if (!type) return;
-  type.style.fontSize = `calc(var(--date) * ${scale.toFixed(3)})`;
 }
 
 function fitClock(widget, element) {
@@ -208,6 +204,23 @@ function fitClock(widget, element) {
     period.hidden = saved.hidden;
   }
   type.style.fontSize = size ? `${size}px` : "";
+}
+
+function fitLine(widget, element) {
+  const node = widget.querySelector(element.type === "date" ? ".date" : ".indoor");
+  const boxW = widget.clientWidth;
+  const boxH = widget.clientHeight;
+  if (!node || boxW < 2 || boxH < 2 || !node.textContent) return;
+  node.style.width = "max-content";
+  node.style.maxWidth = "none";
+  node.style.fontSize = "100px";
+  const size = fitFontSize(boxW, boxH, node.scrollWidth, node.getBoundingClientRect().height, 100);
+  node.style.width = "";
+  node.style.maxWidth = "";
+  node.style.fontSize = size ? `${size}px` : "";
+  if (element.type !== "indoor" || !size) return;
+  const chip = widget.querySelector(".climate-chip");
+  if (chip) chip.style.fontSize = `${(size * 0.42).toFixed(2)}px`;
 }
 
 function fillText(widget, element) {

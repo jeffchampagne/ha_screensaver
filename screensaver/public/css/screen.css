@@ -636,7 +636,15 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
 .photo-field.no-scrim .veil,
 .photo-field.no-scrim .scrim { display: none; }
 
-.widget .date { margin-top: 0; }
+.widget .date,
+.widget .indoor {
+  display: inline-block;
+  width: max-content;
+  max-width: none;
+  margin: 0;
+  white-space: nowrap;
+  line-height: 0.9;
+}
 
 .widget .indoor-stack {
   display: flex;
