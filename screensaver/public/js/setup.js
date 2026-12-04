@@ -14,6 +14,8 @@ const done = document.getElementById("done");
 done.href = `/${query}`;
 const arrange = document.getElementById("arrange");
 if (arrange) arrange.href = `/edit${query}`;
+const toEdit = document.getElementById("to-edit");
+if (toEdit) toEdit.href = `/edit${query}`;
 
 const INTERVALS = [
   [10, "10s"],

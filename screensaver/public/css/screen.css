@@ -354,9 +354,16 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
 
 .setup-top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+.setup-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .setup h1 {

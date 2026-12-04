@@ -19,6 +19,8 @@ const addMenu = document.getElementById("add-menu");
 
 if (setupLink) setupLink.href = `/setup${query}`;
 if (editLink) editLink.href = `/edit${query}`;
+const toSetup = document.getElementById("to-setup");
+if (toSetup) toSetup.href = `/setup${query}`;
 const done = document.getElementById("done");
 if (done) done.href = `/${query}`;
 
