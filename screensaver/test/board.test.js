@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { defaultLayout, normalizeLayout } from "../src/board.js";
-import { fitFontSize } from "../public/js/fit.js";
-import { applyLock, lockOrder, nearestEdge } from "../public/js/locks.js";
+import { fitFontSize, PERIOD_SCALE } from "../public/js/fit.js";
+import { activeLocks, applyLock, lockOrder, nearestEdge, repairLock } from "../public/js/locks.js";
 import { createSettings } from "../src/settings.js";
 
 test("the built-in layout has the screensaver's own elements in both shapes", () => {
@@ -16,6 +16,13 @@ test("the built-in layout has the screensaver's own elements in both shapes", ()
   }
   assert.notEqual(layout.portrait[1].w, layout.landscape[1].w);
   assert.notEqual(layout.portrait[4].h, layout.landscape[4].h);
+  for (const shape of ["portrait", "landscape"]) {
+    const date = layout[shape].find((element) => element.type === "date");
+    const clock = layout[shape].find((element) => element.type === "clock");
+    assert.deepEqual(date.lock, { id: "clock", edge: "bottom", gap: 0.015 });
+    assert.equal(date.y, Math.round((clock.y + clock.h + 0.015) * 10000) / 10000);
+    assert.equal(clock.lock, undefined);
+  }
 });
 
 test("unknown elements are dropped and boxes stay on the page", () => {
@@ -68,6 +75,32 @@ test("a date locked to the clock bottom keeps its gap when the clock block moves
   assert.deepEqual(order.map((element) => element.id), ["date", "indoor"]);
 });
 
+test("a mutual clock and date attach keeps the lower one and the side it sits on", () => {
+  const clock = {
+    id: "clock",
+    x: 0.0435,
+    y: 0.0363,
+    w: 0.3989,
+    h: 0.1198,
+    lock: { id: "date", edge: "bottom", gap: -0.1452 },
+  };
+  const date = {
+    id: "date",
+    x: 0.042,
+    y: 0.15,
+    w: 0.4,
+    h: 0.045,
+    lock: { id: "clock", edge: "top", gap: -0.1587 },
+  };
+  const kept = activeLocks([clock, date]);
+  assert.deepEqual(kept.map((element) => element.id), ["date"]);
+  const anchor = { left: 0.0435, top: 0.0363, right: 0.4424, bottom: 0.1561 };
+  const fixed = repairLock(date.lock, anchor, date);
+  assert.equal(fixed.edge, "bottom");
+  const raised = applyLock({ ...date, lock: fixed }, { ...anchor, bottom: 0.1 });
+  assert.ok(raised.y < date.y);
+});
+
 test("the clock font grows until the time block fills its box", () => {
   const wide = fitFontSize(768, 118.8, 280, 84, 100);
   assert.equal(wide, 141.43);
@@ -95,7 +128,7 @@ test("layout is stored with the other settings and survives a new process", () =
   const saved = second.get("shared");
   assert.equal(saved.intervalSec, 15);
   assert.equal(saved.layout.portrait.find((element) => element.id === "clock").x, 0.2);
-  assert.equal(saved.layout.landscape.find((element) => element.type === "weather").y, 0.59);
+  assert.equal(saved.layout.landscape.find((element) => element.type === "weather").y, 0.68);
   second.set("shared", { intervalSec: 30 });
   const kept = createSettings(file).get("shared");
   assert.equal(kept.intervalSec, 30);
@@ -158,6 +191,7 @@ test("entity roles are saved with the server settings and moon starts blank", ()
     weather: "",
     sun: "",
     moon: "",
+    climate: "",
   });
   first.setRoles({ weather: "weather.local", sun: "sun.local" });
   assert.throws(() => first.setRoles({ moon: "not an entity" }), /entity/);
@@ -169,5 +203,13 @@ test("entity roles are saved with the server settings and moon starts blank", ()
     weather: "weather.local",
     sun: "sun.local",
     moon: "",
+    climate: "",
   });
+});
+
+test("AM and PM are half the clock digits", () => {
+  assert.equal(PERIOD_SCALE, 0.5);
+  const css = fs.readFileSync(new URL("../public/css/screen.css", import.meta.url), "utf8");
+  assert.match(css, /\.hm\s*\{[^}]*font-size:\s*1em/);
+  assert.match(css, /\.ampm\s*\{[^}]*font-size:\s*0\.5em/);
 });

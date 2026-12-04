@@ -1,6 +1,6 @@
-import { weatherIcon } from "./icons.js";
-import { fitFontSize } from "./fit.js";
-import { applyLock, lockGap, lockOrder, nearestEdge } from "./locks.js";
+import { climateIcon, weatherIcon } from "./icons.js";
+import { fitFontSize, PERIOD_SCALE } from "./fit.js";
+import { activeLocks, applyLock, lockGap, lockOrder, nearestEdge, repairLock } from "./locks.js";
 
 const params = new URLSearchParams(location.search);
 const tablet = params.get("tablet");
@@ -93,7 +93,7 @@ function sizeStage() {
   }
   const wrap = document.getElementById("stage-wrap");
   const portrait = orientation() === "portrait";
-  const aspect = portrait ? 768 / 1366 : 1920 / 1080;
+  const aspect = portrait ? 800 / 1340 : 2000 / 1200;
   const maxW = wrap.clientWidth;
   const maxH = wrap.clientHeight;
   if (maxW < 20 || maxH < 20) return;
@@ -177,10 +177,14 @@ function scaleWidget(widget, element) {
     wrap.style.transform = Math.abs(next - 1) < 0.03 ? "" : `scale(${next})`;
     return;
   }
+  if (element.type === "indoor") {
+    const stack = widget.querySelector(".indoor-stack");
+    if (stack) stack.style.fontSize = `calc(var(--indoor) * ${scale.toFixed(3)})`;
+    return;
+  }
   const type = widget.querySelector(".scale-type");
   if (!type) return;
-  const token = element.type === "date" ? "--date" : "--indoor";
-  type.style.fontSize = `calc(var(${token}) * ${scale.toFixed(3)})`;
+  type.style.fontSize = `calc(var(--date) * ${scale.toFixed(3)})`;
 }
 
 function fitClock(widget, element) {
@@ -213,6 +217,9 @@ function fillText(widget, element) {
     const period = widget.querySelector(".ampm");
     period.textContent = clock.period;
     period.hidden = !clock.period;
+    period.style.fontSize = `${PERIOD_SCALE}em`;
+    const digits = widget.querySelector(".hm");
+    if (digits) digits.style.fontSize = "1em";
   }
   if (element.type === "date") {
     widget.querySelector(".date").textContent = formatDate(element.style);
@@ -227,7 +234,25 @@ function fillText(widget, element) {
       node.hidden = false;
       node.textContent = element.label ? `Indoor ${reading.indoor}°` : `${reading.indoor}°`;
     }
+    paintClimate(widget, reading?.climate);
   }
+}
+
+function paintClimate(widget, activity) {
+  const chip = widget.querySelector(".climate-chip");
+  if (!chip) return;
+  const label = activity === "heating" ? "Heating" : activity === "cooling" ? "Cooling" : "";
+  chip.hidden = !label;
+  chip.classList.toggle("heating", activity === "heating");
+  chip.classList.toggle("cooling", activity === "cooling");
+  if (!label) return;
+  chip.replaceChildren();
+  const icon = document.createElement("span");
+  icon.className = "climate-icon";
+  icon.innerHTML = climateIcon(activity);
+  const text = document.createElement("span");
+  text.textContent = label;
+  chip.append(icon, text);
 }
 
 function fillWeather(widget, element) {
@@ -287,7 +312,7 @@ function fillWeather(widget, element) {
     name.textContent = day.name;
     const icon = document.createElement("div");
     icon.className = "day-icon";
-    icon.innerHTML = weatherIcon(day.condition);
+    icon.innerHTML = weatherIcon(day.condition, day.precip);
     node.append(name, icon);
     if (day.precip != null) appendLine(node, "day-precip", `${day.precip}%`);
     if (day.high != null) appendLine(node, "day-high", `${day.high}°`);
@@ -375,7 +400,7 @@ function renderWidget(element) {
   } else if (element.type === "date") {
     body.innerHTML = '<div class="date scale-type"></div>';
   } else if (element.type === "indoor") {
-    body.innerHTML = '<div class="indoor scale-type"></div>';
+    body.innerHTML = '<div class="indoor-stack"><div class="indoor scale-type"></div><div class="climate-chip" hidden></div></div>';
   } else if (element.type === "weather") {
     body.innerHTML = '<section class="weather-wrap"><div class="forecast-row"><div class="now"></div><div class="days"></div></div><div class="facts"></div></section>';
   } else if (element.type === "photos") {
@@ -606,6 +631,10 @@ function contentBox(element) {
 
 function applyLocks(skipId) {
   const byId = new Map(elements.map((element) => [element.id, element]));
+  const keep = new Set(activeLocks(elements).map((element) => element.id));
+  for (const element of elements) {
+    if (element.lock && !keep.has(element.id)) delete element.lock;
+  }
   for (const element of lockOrder(elements)) {
     if (!element.lock || element.id === skipId) continue;
     const anchor = byId.get(element.lock.id);
@@ -613,7 +642,9 @@ function applyLocks(skipId) {
       delete element.lock;
       continue;
     }
-    const next = applyLock(element, contentBox(anchor));
+    const box = contentBox(anchor);
+    element.lock = repairLock(element.lock, box, element);
+    const next = applyLock(element, box);
     element.x = next.x;
     element.y = next.y;
     const widget = board.querySelector(`[data-id="${CSS.escape(element.id)}"]`);
@@ -622,6 +653,7 @@ function applyLocks(skipId) {
 }
 
 function attachTo(element, anchor) {
+  if (anchor.lock?.id === element.id) delete anchor.lock;
   const box = contentBox(anchor);
   const edge = nearestEdge(box, element);
   element.lock = { id: anchor.id, edge, gap: lockGap(edge, box, element) };

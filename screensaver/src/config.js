@@ -70,6 +70,7 @@ export function loadConfig(root) {
       weather: fromEnvOrFile("HA_WEATHER", roles.weather),
       sun: fromEnvOrFile("HA_SUN", roles.sun),
       moon: fromEnvOrFile("HA_MOON", roles.moon),
+      climate: fromEnvOrFile("HA_CLIMATE", roles.climate),
     },
     root,
     dataDir: path.join(root, "data"),

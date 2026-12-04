@@ -24,6 +24,13 @@ const LABELS = {
   windy_variant: "Windy",
 };
 
+export function climateActivity(action) {
+  const key = String(action || "").toLowerCase().replace(/[\s_]+/g, "");
+  if (key === "heating" || key === "preheating") return "heating";
+  if (key === "cooling") return "cooling";
+  return null;
+}
+
 export function conditionLabel(condition) {
   if (!condition) return null;
   const key = String(condition).toLowerCase();
@@ -202,6 +209,7 @@ export function roleChoices(states) {
     weather: pick((state) => String(state.entity_id).startsWith("weather.")),
     sun: pick((state) => String(state.entity_id).startsWith("sun.")),
     moon: pick(isMoonEntity),
+    climate: pick((state) => String(state.entity_id).startsWith("climate.")),
   };
 }
 
@@ -221,8 +229,10 @@ export function createHomeAssistant(config) {
     weather: config.roles?.weather || "",
     sun: config.roles?.sun || "",
     moon: config.roles?.moon || "",
+    climate: config.roles?.climate || "",
   };
   let indoor = null;
+  let climate = null;
   let now = null;
   let forecast = [];
   let sunset = null;
@@ -235,7 +245,7 @@ export function createHomeAssistant(config) {
   let started = false;
 
   function watching() {
-    return Boolean(roles.indoorTemperature || roles.weather || roles.sun || roles.moon);
+    return Boolean(roles.indoorTemperature || roles.weather || roles.sun || roles.moon || roles.climate);
   }
 
   function setRoles(next) {
@@ -245,6 +255,7 @@ export function createHomeAssistant(config) {
       weather: next?.weather || "",
       sun: next?.sun || "",
       moon: next?.moon || "",
+      climate: next?.climate || "",
     };
     if (roles.indoorTemperature !== previous.indoorTemperature) indoor = null;
     if (roles.weather !== previous.weather) {
@@ -256,7 +267,8 @@ export function createHomeAssistant(config) {
       sunsetDay = null;
     }
     if (roles.moon !== previous.moon) moon = null;
-    const changed = ["indoorTemperature", "weather", "sun", "moon"].some((key) => previous[key] !== roles[key]);
+    if (roles.climate !== previous.climate) climate = null;
+    const changed = ["indoorTemperature", "weather", "sun", "moon", "climate"].some((key) => previous[key] !== roles[key]);
     if (changed && started && !config.demoHome) refreshDue("all").catch(() => {});
   }
 
@@ -266,6 +278,12 @@ export function createHomeAssistant(config) {
     const value = roundOrNull(state.state);
     if (value == null) return;
     indoor = value;
+  }
+
+  async function refreshClimate() {
+    if (!roles.climate) return;
+    const state = await haFetch(config, `/api/states/${encodeURIComponent(roles.climate)}`);
+    climate = climateActivity(state.attributes?.hvac_action);
   }
 
   async function refreshWeather() {
@@ -340,6 +358,7 @@ export function createHomeAssistant(config) {
   async function refreshDue(kind) {
     const jobs = [];
     if ((kind === "indoor" || kind === "all") && roles.indoorTemperature) jobs.push(refreshIndoor());
+    if ((kind === "indoor" || kind === "all") && roles.climate) jobs.push(refreshClimate());
     if (kind === "weather" || kind === "all") {
       if (!roles.moon) moon = moonPhase(new Date());
       if (roles.weather) jobs.push(refreshWeather());
@@ -390,6 +409,7 @@ export function createHomeAssistant(config) {
         (!lastOk && firstFail && nowMs - firstFail > 15 * 60 * 1000));
     return {
       indoor: roles.indoorTemperature ? indoor : null,
+      climate: roles.climate ? climate : null,
       now: roles.weather ? now : null,
       forecast: roles.weather ? forecast : [],
       sunset: roles.sun ? sunset : null,

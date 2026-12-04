@@ -205,12 +205,14 @@ html[data-orientation="landscape"] {
   line-height: 0.84;
 }
 
+.hm { font-size: 1em; }
+
 .ampm {
-  font-size: 0.28em;
+  font-size: 0.5em;
   letter-spacing: 0.02em;
   font-weight: 400;
   margin-left: 0.12em;
-  margin-top: 0.12em;
+  margin-top: 0.18em;
 }
 
 .date {
@@ -636,12 +638,42 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
 
 .widget .date { margin-top: 0; }
 
+.widget .indoor-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
 .widget .indoor {
   position: static;
   top: auto;
   right: auto;
   text-align: right;
+  font-size: 1em;
 }
+
+.climate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  margin-top: 0.28em;
+  padding: 0.22em 0.62em 0.22em 0.42em;
+  border-radius: 999px;
+  font-size: 0.42em;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  color: #fff;
+}
+
+.climate-chip svg { width: 1.2em; height: 1.2em; display: block; }
+
+.climate-chip.heating { background: #c2410c; }
+
+.climate-chip.cooling { background: #1d4e89; }
+
+.widget[data-type="indoor"] .widget-body { overflow: visible; }
 
 .widget .weather-wrap {
   position: absolute;
@@ -707,16 +739,16 @@ body.editing {
 }
 
 body.editing #stage {
-  width: min(100%, calc((100dvh - 72px) * 1.777));
+  width: min(100%, calc((100dvh - 72px) * 1.6667));
   height: auto;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 2000 / 1200;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
 
 body.editing[data-shape="portrait"] #stage,
 body.editing #stage.portrait-stage {
-  width: min(100%, calc((100dvh - 72px) * 0.562));
-  aspect-ratio: 768 / 1366;
+  width: min(100%, calc((100dvh - 72px) * 0.597));
+  aspect-ratio: 800 / 1340;
 }
 
 .add-menu {

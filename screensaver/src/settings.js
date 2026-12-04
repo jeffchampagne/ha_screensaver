@@ -52,10 +52,10 @@ export function cleanConfettiSize(value, strict = false) {
   return "medium";
 }
 const ROLES_KEY = "$roles";
-const ROLE_KEYS = ["indoorTemperature", "weather", "sun", "moon"];
+const ROLE_KEYS = ["indoorTemperature", "weather", "sun", "moon", "climate"];
 
 export function emptyRoles() {
-  return { indoorTemperature: "", weather: "", sun: "", moon: "" };
+  return { indoorTemperature: "", weather: "", sun: "", moon: "", climate: "" };
 }
 
 export function cleanEntityId(value, strict = false) {

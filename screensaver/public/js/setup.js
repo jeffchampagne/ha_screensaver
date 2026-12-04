@@ -63,6 +63,7 @@ const ROLE_FIELDS = [
   ["weather", "Weather"],
   ["sun", "Sun"],
   ["moon", "Moon"],
+  ["climate", "Climate"],
 ];
 
 const PREVIEW_SLIDES = {
@@ -314,6 +315,7 @@ function renderRoles() {
     weather: "",
     sun: "",
     moon: "",
+    climate: "",
   };
   const live = !state.demoHome && state.entities && !state.entitiesFailed;
   rolesHelp.textContent = state.demoHome

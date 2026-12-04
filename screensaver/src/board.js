@@ -14,17 +14,17 @@ export function defaultLayout() {
   return {
     portrait: [
       box("photos", "photos", 0, 0, 1, 1, { scrim: true }),
-      box("clock", "clock", 0.042, 0.03, 0.62, 0.11, { hour12: true }),
-      box("date", "date", 0.042, 0.145, 0.5, 0.045, { style: "long" }),
-      box("indoor", "indoor", 0.7, 0.032, 0.258, 0.09, { label: false }),
-      box("weather", "weather", 0.022, 0.76, 0.956, 0.24, { facts: true }),
+      box("clock", "clock", 0.04, 0.03, 0.6, 0.09, { hour12: true }),
+      box("date", "date", 0.04, 0.135, 0.55, 0.04, { style: "long", lock: { id: "clock", edge: "bottom", gap: 0.015 } }),
+      box("indoor", "indoor", 0.66, 0.028, 0.3, 0.16, { label: false }),
+      box("weather", "weather", 0.022, 0.78, 0.956, 0.22, { facts: true }),
     ],
     landscape: [
       box("photos", "photos", 0, 0, 1, 1, { scrim: true }),
-      box("clock", "clock", 0.042, 0.035, 0.4, 0.11, { hour12: true }),
-      box("date", "date", 0.042, 0.15, 0.4, 0.045, { style: "long" }),
-      box("indoor", "indoor", 0.8, 0.04, 0.16, 0.12, { label: false }),
-      box("weather", "weather", 0.022, 0.59, 0.956, 0.41, { facts: true }),
+      box("clock", "clock", 0.03, 0.03, 0.34, 0.14, { hour12: true }),
+      box("date", "date", 0.03, 0.185, 0.32, 0.045, { style: "long", lock: { id: "clock", edge: "bottom", gap: 0.015 } }),
+      box("indoor", "indoor", 0.78, 0.03, 0.19, 0.2, { label: false }),
+      box("weather", "weather", 0.022, 0.68, 0.956, 0.32, { facts: true }),
     ],
   };
 }

@@ -5,7 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import { applyAddonOptions, loadConfig } from "../src/config.js";
 import { assetsFromSearch, immichFailure, isEnotfound, photoFromAsset, urlForAddress } from "../src/immich.js";
-import { chooseSunset, haFailure, roleChoices } from "../src/ha.js";
+import { chooseSunset, climateActivity, haFailure, roleChoices } from "../src/ha.js";
+import { iconKey } from "../public/js/icons.js";
 
 const EVENING = new Date("2026-12-03T23:30:00Z");
 const TODAY_SETTING = "2026-12-03T21:29:00Z";
@@ -54,11 +55,29 @@ test("role lists keep temperature, weather, sun, and moon entities apart", () =>
     { entity_id: "sun.local", state: "below_horizon", attributes: { friendly_name: "Sun" } },
     { entity_id: "sensor.moon_phase", state: "waning_crescent", attributes: { friendly_name: "Moon phase" } },
     { entity_id: "light.moon_lamp", state: "off", attributes: { friendly_name: "Moon lamp" } },
+    { entity_id: "climate.example", state: "heat", attributes: { friendly_name: "Example", hvac_action: "idle" } },
+    { entity_id: "sensor.not_climate", state: "heat", attributes: { friendly_name: "Not climate" } },
   ]);
   assert.deepEqual(choices.indoorTemperature.map((row) => row.id), ["sensor.indoor_temperature"]);
   assert.deepEqual(choices.weather.map((row) => row.id), ["weather.local"]);
   assert.deepEqual(choices.sun.map((row) => row.id), ["sun.local"]);
   assert.deepEqual(choices.moon.map((row) => row.id), ["sensor.moon_phase"]);
+  assert.deepEqual(choices.climate.map((row) => row.id), ["climate.example"]);
+});
+
+test("a high rain chance replaces a cloudy icon, and only heating or cooling shows", () => {
+  assert.equal(iconKey("cloudy", 75), "rainy");
+  assert.equal(iconKey("cloudy", 80), "lightning-rainy");
+  assert.equal(iconKey("cloudy", 45), "cloudy");
+  assert.equal(iconKey("rainy", 10), "rainy");
+  assert.equal(iconKey("snowy", 90), "snowy");
+  assert.equal(iconKey("partlycloudy", 59), "partlycloudy");
+  assert.equal(climateActivity("heating"), "heating");
+  assert.equal(climateActivity("preheating"), "heating");
+  assert.equal(climateActivity("cooling"), "cooling");
+  for (const action of ["idle", "off", "fan", "fan_only", "fan only", "dry", "drying", "auto", "heat", "cool", "unknown", ""]) {
+    assert.equal(climateActivity(action), null);
+  }
 });
 
 test("blank add-on options keep demo mode", () => {

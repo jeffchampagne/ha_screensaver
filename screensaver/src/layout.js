@@ -7,8 +7,8 @@
 // Arrangements are tried in the order from the design. The first one where
 // every photo loses at most about 8% and no face box is cut is kept. Failing
 // that, the smallest crop still under about 15% is kept, and only if every
-// face box survives. Past that, the closest arrangement is shown whole on a
-// black mat. A mat is better than cutting a face.
+// face box survives. Past that, the photo still fills its cell at a uniform
+// scale. A black mat is not used. Faces are kept when a filled cell can do it.
 //
 // "About 15%" is 16% so a 3:4 portrait in half of a 16:9 screen (15.6%) can
 // sit side by side, which is the layout that replaces a cover crop of the
@@ -42,8 +42,16 @@ export function pickFrame(photos, screen) {
     .sort((a, b) => a.maxCrop - b.maxCrop || a.order - b.order)[0];
   if (loose) return finish(loose, "loose");
 
-  const closest = [...candidates].sort((a, b) => a.maxCrop - b.maxCrop || a.order - b.order)[0];
-  return asMat(closest);
+  const faceSafe = candidates
+    .filter((candidate) => candidate.facesOk && candidate.facesClear)
+    .sort((a, b) => a.maxCrop - b.maxCrop || a.order - b.order)[0];
+  if (faceSafe) return finish(faceSafe, "fill");
+
+  const faceKept = candidates
+    .filter((candidate) => candidate.facesOk)
+    .sort((a, b) => a.maxCrop - b.maxCrop || a.order - b.order)[0];
+  const closest = faceKept || [...candidates].sort((a, b) => a.maxCrop - b.maxCrop || a.order - b.order)[0];
+  return finish(closest, "fill");
 }
 
 function finish(candidate, fit) {
@@ -53,24 +61,6 @@ function finish(candidate, fit) {
     maxCrop: round(candidate.maxCrop),
     used: candidate.used,
     cells: candidate.cells.map(publicCell),
-  };
-}
-
-function asMat(candidate) {
-  return {
-    fit: "mat",
-    name: candidate.name,
-    maxCrop: 0,
-    used: candidate.used,
-    cells: candidate.cells.map((cell) =>
-      publicCell({
-        ...cell,
-        fit: "contain",
-        panX: 0.5,
-        panY: 0.5,
-        crop: 0,
-      }),
-    ),
   };
 }
 
@@ -376,14 +366,14 @@ function reservedRegions(screen) {
   const portrait = screen.height >= screen.width;
   const regions = portrait
     ? [
-        { x: 0, y: 0, w: 0.6, h: 0.3 },
-        { x: 0.73, y: 0, w: 0.27, h: 0.15 },
-        { x: 0, y: 0.76, w: 1, h: 0.24 },
+        { x: 0, y: 0, w: 0.66, h: 0.19 },
+        { x: 0.64, y: 0, w: 0.36, h: 0.21 },
+        { x: 0, y: 0.78, w: 1, h: 0.22 },
       ]
     : [
-        { x: 0, y: 0, w: 0.35, h: 0.33 },
-        { x: 0.85, y: 0, w: 0.15, h: 0.31 },
-        { x: 0, y: 0.59, w: 1, h: 0.41 },
+        { x: 0, y: 0, w: 0.4, h: 0.25 },
+        { x: 0.76, y: 0, w: 0.24, h: 0.25 },
+        { x: 0, y: 0.68, w: 1, h: 0.32 },
       ];
   return regions.map((region) => ({
     x: region.x * screen.width,

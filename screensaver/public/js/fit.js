@@ -1,3 +1,6 @@
+// AM and PM are half the digit size. The digits stay at the full clock size.
+export const PERIOD_SCALE = 0.5;
+
 // The clock font is chosen so the time block fills the box from the editor.
 // A fixed stage-width size leaves the time small inside a wide landscape box.
 

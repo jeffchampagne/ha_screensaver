@@ -1,6 +1,6 @@
 # Screensaver
 
-One local page for two tablets. Fully Kiosk loads the same address in portrait or landscape. The page composes a frame from the selected Immich albums so a photo is not cover-cropped just because the next file is the wrong shape, and it draws the clock, indoor temperature, and weather from Home Assistant.
+One local page for two tablets. Fully Kiosk loads the same address in portrait or landscape. The page fills the photo area from the selected Immich albums at a uniform scale, using a collage when that crops less, and it draws the clock, indoor temperature, and weather from Home Assistant.
 
 With no Immich key and no Home Assistant token, the page runs in demo mode: an America/New_York clock, a sample indoor reading and sample weather, and original stand-in drawings.
 
@@ -28,7 +28,7 @@ From `screensaver/`, copy `example-config.json` to `config.json`, or set environ
 
 The Immich API key is created in Immich under Account Settings, API Keys. It needs album read, asset read, and asset view. Asset view is what returns the picture. Album read and asset read alone are not enough. No upload, edit, delete, share, download, or admin.
 
-Indoor temperature, weather, sun, and moon are chosen on the setup page and saved in `data/settings.json` with the other server settings. Moon starts blank, and the page computes the phase until a moon entity is chosen. With a Home Assistant token, the page lists the live entities for each role. Without one, type an entity id. Generic placeholders are `sensor.indoor_temperature`, `weather.local`, and `sun.local`.
+Indoor temperature, weather, sun, moon, and climate are chosen on the setup page and saved in `data/settings.json` with the other server settings. Moon starts blank, and the page computes the phase until a moon entity is chosen. Climate starts blank. A chip under the indoor temperature shows only while that climate entity is heating or cooling. With a Home Assistant token, the page lists the live entities for each role. Without one, type an entity id. Generic placeholders are `sensor.indoor_temperature`, `weather.local`, and `sun.local`.
 
 The environment variables below can seed those roles until the setup page saves a choice. A saved choice replaces them, including a blank moon.
 
@@ -42,6 +42,7 @@ The environment variables below can seed those roles until the setup page saves 
 | `HA_WEATHER` | Weather entity |
 | `HA_SUN` | Sun entity |
 | `HA_MOON` | Moon entity, optional. Leave blank and the page computes the phase |
+| `HA_CLIMATE` | Climate entity, optional. Leave blank and no heating or cooling chip is shown |
 | `PORT` | Listen port, default 8787 |
 
 `config.json` and `data/` are not committed. Saved slideshow settings live in `data/settings.json`. Once the sun entity's next setting rolls to tomorrow, the page keeps the sunset clock it learned for today. A process that starts after that roll shows the clock time still on the sun entity instead of dropping the line. The remembered time is stored in `data/sunset.json`.

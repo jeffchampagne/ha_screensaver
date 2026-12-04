@@ -4,19 +4,19 @@ import { DEMO_PHOTOS } from "../src/demo.js";
 import { cycleFrames } from "../src/frames.js";
 import { cropFraction, pickFrame } from "../src/layout.js";
 
-const LANDSCAPE = { width: 1920, height: 1080 };
-const PORTRAIT = { width: 768, height: 1366 };
+const LANDSCAPE = { width: 2000, height: 1200 };
+const PORTRAIT = { width: 800, height: 1340 };
 
 test("crop fraction matches the losses measured on the two tablets", () => {
-  const portrait = 768 / 1366;
-  const landscape = 1920 / 1080;
-  assert.ok(Math.abs(cropFraction(0.75, portrait) - 0.25) < 0.02);
-  assert.ok(Math.abs(cropFraction(4 / 3, portrait) - 0.58) < 0.02);
-  assert.ok(Math.abs(cropFraction(2, portrait) - 0.72) < 0.03);
-  assert.ok(cropFraction(16 / 9, landscape) < 0.01);
-  assert.ok(Math.abs(cropFraction(1.5, landscape) - 0.16) < 0.02);
-  assert.ok(Math.abs(cropFraction(4 / 3, landscape) - 0.25) < 0.02);
-  assert.ok(Math.abs(cropFraction(0.75, landscape) - 0.58) < 0.02);
+  const portrait = 800 / 1340;
+  const landscape = 2000 / 1200;
+  assert.ok(Math.abs(cropFraction(0.75, portrait) - 0.204) < 0.01);
+  assert.ok(Math.abs(cropFraction(4 / 3, portrait) - 0.552) < 0.01);
+  assert.ok(Math.abs(cropFraction(2, portrait) - 0.701) < 0.01);
+  assert.ok(Math.abs(cropFraction(16 / 9, landscape) - 0.0625) < 0.01);
+  assert.ok(Math.abs(cropFraction(1.5, landscape) - 0.1) < 0.01);
+  assert.ok(Math.abs(cropFraction(4 / 3, landscape) - 0.2) < 0.01);
+  assert.ok(Math.abs(cropFraction(0.75, landscape) - 0.55) < 0.01);
 });
 
 test("portrait photo on a 16:9 screen", () => {
@@ -47,19 +47,20 @@ test("portrait photo on a 16:9 screen", () => {
 test("panorama on a tall screen", () => {
   const frame = pickFrame([{ id: "pano", width: 2000, height: 1000 }], PORTRAIT);
 
-  assert.equal(frame.fit, "mat");
+  assert.equal(frame.fit, "fill");
   assert.equal(frame.used, 1);
   assert.equal(frame.cells.length, 1);
   assert.equal(frame.cells[0].photoId, "pano");
-  assert.equal(frame.cells[0].fit, "contain");
-  assert.equal(frame.cells[0].crop, 0);
-  assert.ok(frame.maxCrop === 0);
+  assert.equal(frame.cells[0].fit, "cover");
+  assert.ok(frame.cells[0].crop > 0.5);
+  assert.equal(frame.cells[0].w, 1);
+  assert.equal(frame.cells[0].h, 1);
 });
 
 test("near-match single photo fills the screen", () => {
   const frame = pickFrame(
     [
-      { id: "close", width: 1700, height: 1000 },
+      { id: "close", width: 1800, height: 1000 },
       { id: "other", width: 3, height: 4 },
     ],
     LANDSCAPE,
@@ -76,7 +77,7 @@ test("near-match single photo fills the screen", () => {
   assert.equal(frame.cells[0].h, 1);
 });
 
-test("face box that would be cut uses a black mat", () => {
+test("a face wider than the cell still fills the screen", () => {
   const frame = pickFrame(
     [
       {
@@ -89,10 +90,12 @@ test("face box that would be cut uses a black mat", () => {
     LANDSCAPE,
   );
 
-  assert.equal(frame.fit, "mat");
-  assert.equal(frame.cells[0].fit, "contain");
-  assert.equal(frame.cells[0].crop, 0);
+  assert.equal(frame.fit, "fill");
+  assert.equal(frame.cells[0].fit, "cover");
+  assert.ok(frame.cells[0].crop > 0);
   assert.equal(frame.cells[0].photoId, "group");
+  assert.equal(frame.cells[0].w, 1);
+  assert.equal(frame.cells[0].h, 1);
 });
 
 test("the stand-in album produces a single and a multi frame on each tablet", () => {
@@ -114,9 +117,10 @@ test("a caller can replace the type bands the faces avoid", () => {
   };
   const blocked = pickFrame([photo], LANDSCAPE);
   const open = pickFrame([photo], { ...LANDSCAPE, reserved: [] });
-  assert.equal(blocked.fit, "mat");
-  assert.notEqual(open.fit, "mat");
+  assert.equal(blocked.cells[0].fit, "cover");
+  assert.notEqual(blocked.fit, "tight");
   assert.equal(open.cells[0].fit, "cover");
+  assert.equal(open.fit, "tight");
 });
 
 test("a face at the edge shifts the crop instead of being cut", () => {
@@ -124,7 +128,7 @@ test("a face at the edge shifts the crop instead of being cut", () => {
     [
       {
         id: "left-face",
-        width: 2000,
+        width: 1900,
         height: 1000,
         faces: [{ x: 0, y: 0.36, w: 0.1, h: 0.12 }],
       },
