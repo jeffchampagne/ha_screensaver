@@ -26,6 +26,8 @@ npm test
 
 From `screensaver/`, copy `example-config.json` to `config.json`, or set environment variables. The tablet never receives the Immich key or the Home Assistant token.
 
+The Immich API key is created in Immich under Account Settings, API Keys. It only needs album read and asset read (view, if the UI says view). No upload, edit, delete, share, download, or admin.
+
 Indoor temperature, weather, sun, and moon are chosen on the setup page and saved in `data/settings.json` with the other server settings. Moon starts blank, and the page computes the phase until a moon entity is chosen. With a Home Assistant token, the page lists the live entities for each role. Without one, type an entity id. Generic placeholders are `sensor.indoor_temperature`, `weather.local`, and `sun.local`.
 
 The environment variables below can seed those roles until the setup page saves a choice. A saved choice replaces them, including a blank moon.
