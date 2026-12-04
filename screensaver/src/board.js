@@ -1,3 +1,5 @@
+import { cleanLock } from "../public/js/locks.js";
+
 // Dashboard elements the screensaver already draws. A layout is two lists,
 // because a portrait tablet and a landscape tablet do not share a frame.
 // Missing layout means the built-in lists below.
@@ -59,6 +61,10 @@ function normalizeList(list) {
     used.add(id);
     out.push(element);
   }
+  const ids = new Set(out.map((element) => element.id));
+  for (const element of out) {
+    if (element.lock && !ids.has(element.lock.id)) delete element.lock;
+  }
   return out;
 }
 
@@ -77,6 +83,8 @@ function normalizeElement(raw, index) {
   if (raw.type === "indoor") element.label = raw.label === true;
   if (raw.type === "weather") element.facts = raw.facts !== false;
   if (raw.type === "photos") element.scrim = raw.scrim !== false;
+  const lock = cleanLock(raw.lock, element.id);
+  if (lock) element.lock = lock;
   return element;
 }
 

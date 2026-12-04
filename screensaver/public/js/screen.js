@@ -1,4 +1,5 @@
 import { weatherIcon } from "./icons.js";
+import { LOCK_EDGES, applyLock, lockGap, lockOrder } from "./locks.js";
 
 const params = new URLSearchParams(location.search);
 const tablet = params.get("tablet");
@@ -419,6 +420,7 @@ function addChrome(widget, element) {
       }
       place(widget, element);
       scaleWidget(widget, element);
+      applyLocks(element.id);
     };
     const up = (ev) => {
       if (ev.pointerId !== event.pointerId) return;
@@ -426,6 +428,11 @@ function addChrome(widget, element) {
       window.removeEventListener("pointerup", up);
       widget.classList.remove("dragging");
       customLayout = true;
+      if (element.lock) {
+        const anchor = elements.find((item) => item.id === element.lock.id);
+        if (anchor) element.lock.gap = lockGap(element.lock.edge, contentBox(anchor), element);
+      }
+      applyLocks(element.id);
       if (element.type === "photos") fieldById.get(element.id)?.restart();
       saveLayout();
     };
@@ -542,7 +549,86 @@ function openOptions(element) {
       }),
     );
   }
-  options.append(head, help, row);
+  options.append(head, help, row, lockOptions(element));
+}
+
+function elementName(element) {
+  const same = elements.filter((item) => item.type === element.type);
+  const label = LABELS[element.type] || "Element";
+  if (same.length < 2) return label;
+  return `${label} ${same.indexOf(element) + 1}`;
+}
+
+function contentBox(element) {
+  const widget = board.querySelector(`[data-id="${CSS.escape(element.id)}"]`);
+  const stageRect = stage?.getBoundingClientRect();
+  if (!widget || !stageRect || stageRect.width < 1 || stageRect.height < 1) {
+    return { left: element.x, top: element.y, right: element.x + element.w, bottom: element.y + element.h };
+  }
+  const node = widget.querySelector(".scale-type, .weather-wrap") || widget;
+  let rect = node.getBoundingClientRect();
+  if (rect.width < 1 || rect.height < 1) rect = widget.getBoundingClientRect();
+  return {
+    left: (rect.left - stageRect.left) / stageRect.width,
+    top: (rect.top - stageRect.top) / stageRect.height,
+    right: (rect.right - stageRect.left) / stageRect.width,
+    bottom: (rect.bottom - stageRect.top) / stageRect.height,
+  };
+}
+
+function applyLocks(skipId) {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  for (const element of lockOrder(elements)) {
+    if (!element.lock || element.id === skipId) continue;
+    const anchor = byId.get(element.lock.id);
+    if (!anchor) {
+      delete element.lock;
+      continue;
+    }
+    const next = applyLock(element, contentBox(anchor));
+    element.x = next.x;
+    element.y = next.y;
+    const widget = board.querySelector(`[data-id="${CSS.escape(element.id)}"]`);
+    if (widget) place(widget, element);
+  }
+}
+
+function setLock(element, anchor, edge) {
+  element.lock = { id: anchor.id, edge, gap: lockGap(edge, contentBox(anchor), element) };
+  commitOption(element);
+}
+
+function lockOptions(element) {
+  const wrap = document.createElement("div");
+  const help = document.createElement("p");
+  help.className = "help";
+  help.textContent = "Lock this to an edge of another element. When that element’s size changes, this one keeps the same gap.";
+  const targets = document.createElement("div");
+  targets.className = "pills";
+  targets.append(optionButton("Not locked", !element.lock, () => {
+    delete element.lock;
+    commitOption(element);
+  }));
+  const others = elements.filter((item) => item.id !== element.id);
+  for (const other of others) {
+    targets.append(optionButton(elementName(other), element.lock?.id === other.id, () => {
+      setLock(element, other, element.lock?.id === other.id ? element.lock.edge : "bottom");
+    }));
+  }
+  wrap.append(help, targets);
+  if (!element.lock) return wrap;
+  const edges = document.createElement("div");
+  edges.className = "pills";
+  const labels = { top: "Top", bottom: "Bottom", left: "Left", right: "Right" };
+  for (const edge of LOCK_EDGES) {
+    edges.append(optionButton(labels[edge], element.lock.edge === edge, () => {
+      const anchor = elements.find((item) => item.id === element.lock?.id);
+      if (!anchor) return;
+      setLock(element, anchor, edge);
+    }));
+  }
+  wrap.append(edges);
+  return wrap;
 }
 
 function optionButton(label, pressed, onClick) {
@@ -574,6 +660,9 @@ function commitOption(element) {
 function removeElement(id) {
   const name = orientation();
   layout[name] = layout[name].filter((item) => item.id !== id);
+  for (const item of layout[name]) {
+    if (item.lock?.id === id) delete item.lock;
+  }
   elements = layout[name];
   if (selectedId === id) {
     selectedId = null;
@@ -1017,6 +1106,7 @@ async function build() {
   }
   paintClocks();
   paintReadings();
+  applyLocks();
   highlight();
   const results = await Promise.all(fields.map((field) => field.step(false)));
   if (gen !== generation) return;

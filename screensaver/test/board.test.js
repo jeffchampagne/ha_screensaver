@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { defaultLayout, normalizeLayout } from "../src/board.js";
+import { applyLock, lockOrder } from "../public/js/locks.js";
 import { createSettings } from "../src/settings.js";
 
 test("the built-in layout has the screensaver's own elements in both shapes", () => {
@@ -35,6 +36,33 @@ test("unknown elements are dropped and boxes stay on the page", () => {
   assert.equal(layout.portrait[1].id, "date-2");
   assert.equal(layout.portrait[1].style, "short");
   assert.equal(normalizeLayout("nope"), null);
+});
+
+test("a date locked to the clock bottom keeps its gap when the clock block moves up", () => {
+  const layout = normalizeLayout({
+    portrait: [
+      { id: "clock", type: "clock", x: 0.042, y: 0.03, w: 0.62, h: 0.11 },
+      { id: "date", type: "date", x: 0.042, y: 0.145, w: 0.5, h: 0.045, lock: { id: "clock", edge: "bottom", gap: 0.02 } },
+      { id: "indoor", type: "indoor", x: 0.7, y: 0.03, w: 0.25, h: 0.09, lock: { id: "indoor", edge: "left", gap: 0 } },
+      { id: "weather", type: "weather", x: 0.02, y: 0.7, w: 0.9, h: 0.24, lock: { id: "gone", edge: "top", gap: 0.01 } },
+      { id: "photos", type: "photos", x: 0, y: 0, w: 1, h: 1, lock: { id: "clock", edge: "spin", gap: 0 } },
+    ],
+    landscape: [],
+  });
+  const date = layout.portrait.find((element) => element.id === "date");
+  assert.deepEqual(date.lock, { id: "clock", edge: "bottom", gap: 0.02 });
+  assert.equal(layout.portrait.find((element) => element.id === "indoor").lock, undefined);
+  assert.equal(layout.portrait.find((element) => element.id === "weather").lock, undefined);
+  assert.equal(layout.portrait.find((element) => element.id === "photos").lock, undefined);
+  const moved = applyLock(date, { left: 0.04, top: 0.02, right: 0.5, bottom: 0.1 });
+  assert.equal(moved.y, 0.12);
+  assert.equal(moved.x, date.x);
+  const order = lockOrder([
+    { id: "indoor", lock: { id: "date", edge: "bottom", gap: 0.01 } },
+    { id: "date", lock: { id: "clock", edge: "bottom", gap: 0.02 } },
+    { id: "clock" },
+  ]);
+  assert.deepEqual(order.map((element) => element.id), ["date", "indoor"]);
 });
 
 test("layout is stored with the other settings and survives a new process", () => {
