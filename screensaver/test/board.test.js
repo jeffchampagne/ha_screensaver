@@ -90,6 +90,19 @@ test("photo transitions are saved with the slideshow settings", () => {
   assert.equal(createSettings(file).get("kitchen").transition, "slide-left");
   assert.deepEqual(createSettings(file).get("shared").transitions, ["fade", "confetti"]);
 
+  const albums = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "albums-")), "settings.json");
+  const picked = createSettings(albums);
+  assert.deepEqual(picked.get("shared").albumIds, []);
+  picked.set("shared", { albumIds: ["album-b", "album-a", "album-b"] });
+  assert.deepEqual(createSettings(albums).get("shared").albumIds, ["album-b", "album-a"]);
+  assert.equal(createSettings(albums).get("shared").albumId, "album-b");
+  picked.set("shared", { albumIds: [] });
+  assert.deepEqual(createSettings(albums).get("shared").albumIds, []);
+  assert.throws(() => picked.set("shared", { albumIds: ["../secret"] }), /album/);
+  const oldAlbum = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "album-old-")), "settings.json");
+  fs.writeFileSync(oldAlbum, JSON.stringify({ shared: { albumId: "album-one" } }));
+  assert.deepEqual(createSettings(oldAlbum).get("shared").albumIds, ["album-one"]);
+
   const legacy = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fx-old-")), "settings.json");
   fs.writeFileSync(legacy, JSON.stringify({ shared: { transition: "sparkle" } }));
   assert.deepEqual(createSettings(legacy).get("shared").transitions, ["confetti"]);

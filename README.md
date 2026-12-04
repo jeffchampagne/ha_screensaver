@@ -1,6 +1,6 @@
 # Screensaver
 
-One local page for two tablets. Fully Kiosk loads the same address in portrait or landscape. The page composes a frame from an Immich album so a photo is not cover-cropped just because the next file is the wrong shape, and it draws the clock, indoor temperature, and weather from Home Assistant.
+One local page for two tablets. Fully Kiosk loads the same address in portrait or landscape. The page composes a frame from the selected Immich albums so a photo is not cover-cropped just because the next file is the wrong shape, and it draws the clock, indoor temperature, and weather from Home Assistant.
 
 With no Immich key and no Home Assistant token, the page runs in demo mode: an America/New_York clock, a sample indoor reading and sample weather, and original stand-in drawings.
 

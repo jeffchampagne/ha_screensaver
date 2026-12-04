@@ -981,13 +981,18 @@ function createField(element, index) {
   return api;
 }
 
+function albumKey(settings) {
+  const ids = Array.isArray(settings?.albumIds) ? settings.albumIds : settings?.albumId ? [settings.albumId] : [];
+  return ids.join("\n");
+}
+
 function showFieldMessage(results) {
   if (results.includes("setup")) return;
   if (!fields.length || fields.some((field) => field.seen())) {
     showMessage("");
     return;
   }
-  if (results.includes("empty")) showMessage("No photos in this album.");
+  if (results.includes("empty")) showMessage("No photos in the selected albums.");
   else showMessage("Photos didn't load.");
 }
 
@@ -1103,7 +1108,7 @@ async function boot() {
     try {
       const next = await fetch(`/api/state${query}`).then((res) => res.json());
       if (editing) {
-        const albumChanged = next.settings?.albumId !== state?.settings?.albumId;
+        const albumChanged = albumKey(next.settings) !== albumKey(state?.settings);
         state.reading = next.reading;
         state.forecastLengths = next.forecastLengths;
         state.settings = { ...state.settings, ...next.settings, layout: state.settings.layout };
@@ -1113,7 +1118,7 @@ async function boot() {
       }
       const layoutChanged = JSON.stringify(next.settings?.layout || null) !== JSON.stringify(state?.settings?.layout || null);
       const intervalChanged = next.settings?.intervalSec !== state?.settings?.intervalSec;
-      const albumChanged = next.settings?.albumId !== state?.settings?.albumId;
+      const albumChanged = albumKey(next.settings) !== albumKey(state?.settings);
       state = next;
       layout = structuredClone(state.settings?.layout || state.defaults);
       customLayout = Boolean(state.settings?.layout);

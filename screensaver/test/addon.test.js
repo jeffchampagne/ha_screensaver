@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { applyAddonOptions, loadConfig } from "../src/config.js";
-import { immichFailure, isEnotfound, urlForAddress } from "../src/immich.js";
+import { assetsFromSearch, immichFailure, isEnotfound, photoFromAsset, urlForAddress } from "../src/immich.js";
 import { chooseSunset, haFailure, roleChoices } from "../src/ha.js";
 
 const EVENING = new Date("2026-12-03T23:30:00Z");
@@ -127,6 +127,19 @@ test("a Home Assistant failure log keeps the host, status, and error name", () =
     haFailure("http://homeassistant.local:8123/api/states", missing),
     "Home Assistant request failed host=homeassistant.local status=none error=ENOTFOUND",
   );
+});
+
+test("album photos keep top-level width when exif is missing", () => {
+  const photo = photoFromAsset({ id: "photo-1", width: 4000, height: 3000, type: "IMAGE" });
+  assert.deepEqual(photo, { id: "photo-1", width: 4000, height: 3000, faces: [] });
+  assert.equal(photoFromAsset({ id: "photo-2", exifInfo: { exifImageWidth: 800, exifImageHeight: 600 } }).width, 800);
+  assert.equal(photoFromAsset({ id: "clip", type: "VIDEO", width: 1920, height: 1080 }), null);
+  assert.equal(photoFromAsset({ id: "bare" }), null);
+  const page = assetsFromSearch({ assets: { items: [{ id: "photo-1" }], nextPage: "2" } });
+  assert.deepEqual(page.items.map((item) => item.id), ["photo-1"]);
+  assert.equal(page.nextPage, 2);
+  assert.equal(assetsFromSearch({ assets: { items: [{ id: "photo-2" }], nextPage: null } }).nextPage, null);
+  assert.equal(assetsFromSearch({ assets: [{ id: "photo-3" }] }).items[0].id, "photo-3");
 });
 
 test("an Immich failure log keeps the host, status, and error name", () => {

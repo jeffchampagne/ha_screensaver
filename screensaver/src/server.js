@@ -91,19 +91,45 @@ async function albumList() {
   }
 }
 
-function effectiveSettings(profile, albums) {
+function effectiveSettings(profile, albums, failed) {
   const stored = settings.get(profile);
-  const known = new Set(albums.map((album) => album.id));
-  let albumId = stored.albumId;
-  if (albumId && !known.has(albumId)) albumId = null;
-  if (!albumId && config.demoPhotos && known.has("demo")) albumId = "demo";
-  return { ...stored, albumId };
+  let albumIds = stored.albumIds;
+  if (!failed) {
+    const known = new Set(albums.map((album) => album.id));
+    albumIds = albumIds.filter((id) => known.has(id));
+    if (!albumIds.length && config.demoPhotos && known.has("demo")) albumIds = ["demo"];
+  }
+  return { ...stored, albumIds, albumId: albumIds[0] || null };
+}
+
+async function photosForAlbums(ids) {
+  const lists = await Promise.all(
+    ids.map(async (id) => {
+      try {
+        return await immich.photosFor(id);
+      } catch {
+        return null;
+      }
+    }),
+  );
+  if (lists.every((list) => list == null)) throw new Error("albums");
+  const seen = new Set();
+  const photos = [];
+  for (const list of lists) {
+    if (!list) continue;
+    for (const photo of list) {
+      if (!photo?.id || seen.has(photo.id)) continue;
+      seen.add(photo.id);
+      photos.push(photo);
+    }
+  }
+  return photos;
 }
 
 async function stateFor(profile) {
   const listed = await albumList();
-  const current = effectiveSettings(profile, listed.albums);
-  const needsSetup = !current.albumId;
+  const current = effectiveSettings(profile, listed.albums, listed.failed);
+  const needsSetup = !current.albumIds.length;
   return {
     demoPhotos: config.demoPhotos,
     demoHome: config.demoHome,
@@ -141,13 +167,13 @@ async function framesFor(url, profile) {
     return { status: 400, body: { error: "size" } };
   }
   const listed = await albumList();
-  const current = effectiveSettings(profile, listed.albums);
-  if (!current.albumId) {
+  const current = effectiveSettings(profile, listed.albums, listed.failed);
+  if (!current.albumIds.length) {
     return { status: 200, body: { frames: [], empty: false, needsSetup: true, cursor: 0, seed: 1, total: 0 } };
   }
   let photos;
   try {
-    photos = await immich.photosFor(current.albumId);
+    photos = await photosForAlbums(current.albumIds);
   } catch {
     return { status: 200, body: { frames: [], failed: true, cursor: 0, seed: 1, total: 0 } };
   }
@@ -240,9 +266,14 @@ const server = http.createServer(async (request, response) => {
     if (request.method === "PUT" && url.pathname === "/api/settings") {
       const patch = await readBody(request);
       const listed = await albumList();
-      if (Object.prototype.hasOwnProperty.call(patch, "albumId") && patch.albumId) {
+      if (!listed.failed) {
         const known = new Set(listed.albums.map((album) => album.id));
-        if (!known.has(patch.albumId)) {
+        const requested = Array.isArray(patch.albumIds)
+          ? patch.albumIds
+          : Object.prototype.hasOwnProperty.call(patch, "albumId") && patch.albumId
+            ? [patch.albumId]
+            : [];
+        if (requested.some((id) => id && !known.has(id))) {
           sendJson(response, 400, { error: "album" });
           return;
         }
@@ -251,15 +282,15 @@ const server = http.createServer(async (request, response) => {
         if (Object.prototype.hasOwnProperty.call(patch, "roles")) {
           home.setRoles(settings.setRoles(patch.roles));
         }
-        const profileKeys = ["albumId", "intervalSec", "forecast", "transition", "transitions", "transitionMs", "confettiSize", "layout"];
+        const profileKeys = ["albumId", "albumIds", "intervalSec", "forecast", "transition", "transitions", "transitionMs", "confettiSize", "layout"];
         const saved = profileKeys.some((key) => Object.prototype.hasOwnProperty.call(patch, key))
           ? settings.set(profile, patch)
           : settings.get(profile);
-        const current = effectiveSettings(profile, listed.albums);
+        const current = effectiveSettings(profile, listed.albums, listed.failed);
         sendJson(response, 200, {
-          settings: { ...saved, albumId: current.albumId },
+          settings: { ...saved, albumId: current.albumId, albumIds: current.albumIds },
           roles: activeRoles(),
-          needsSetup: !current.albumId,
+          needsSetup: !current.albumIds.length,
           forecastLengths: {
             portrait: forecastLength(current.forecast, true),
             landscape: forecastLength(current.forecast, false),

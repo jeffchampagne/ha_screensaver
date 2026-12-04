@@ -31,6 +31,21 @@ export function cleanTransitions(value, strict = false) {
   return picked;
 }
 
+export function cleanAlbumIds(value, strict = false) {
+  const raw = Array.isArray(value) ? value : value == null || value === "" ? [] : [value];
+  const picked = [];
+  for (const item of raw) {
+    if (item == null || item === "") continue;
+    const id = String(item).trim();
+    if (!/^[\w-]+$/.test(id) || id.length > 200) {
+      if (strict) throw new Error("album");
+      continue;
+    }
+    if (!picked.includes(id)) picked.push(id);
+  }
+  return picked;
+}
+
 export function cleanConfettiSize(value, strict = false) {
   if (CONFETTI_SET.has(value)) return value;
   if (strict && value != null && value !== "") throw new Error("transition");
@@ -85,8 +100,10 @@ export function createSettings(file) {
     const transitions = cleanTransitions(
       Array.isArray(row.transitions) ? row.transitions : [row.transition],
     );
+    const albumIds = cleanAlbumIds(Array.isArray(row.albumIds) ? row.albumIds : row.albumId ? [row.albumId] : []);
     return {
-      albumId: typeof row.albumId === "string" && row.albumId ? row.albumId : null,
+      albumId: albumIds[0] || null,
+      albumIds,
       intervalSec,
       forecast: normalizeForecast(row.forecast),
       transition: transitions[0],
@@ -100,8 +117,12 @@ export function createSettings(file) {
   function set(profile, patch) {
     const current = get(profile);
     const next = { ...current };
-    if (Object.prototype.hasOwnProperty.call(patch, "albumId")) {
-      next.albumId = patch.albumId ? String(patch.albumId) : null;
+    if (Object.prototype.hasOwnProperty.call(patch, "albumIds")) {
+      next.albumIds = cleanAlbumIds(patch.albumIds, true);
+      next.albumId = next.albumIds[0] || null;
+    } else if (Object.prototype.hasOwnProperty.call(patch, "albumId")) {
+      next.albumIds = cleanAlbumIds(patch.albumId ? [patch.albumId] : [], true);
+      next.albumId = next.albumIds[0] || null;
     }
     if (Object.prototype.hasOwnProperty.call(patch, "intervalSec")) {
       const interval = Number(patch.intervalSec);
@@ -134,7 +155,8 @@ export function createSettings(file) {
       next.layout = layout;
     }
     const stored = {
-      albumId: next.albumId,
+      albumId: next.albumIds[0] || null,
+      albumIds: next.albumIds,
       intervalSec: next.intervalSec,
       forecast: next.forecast,
       transition: next.transitions[0],

@@ -96,30 +96,14 @@ async function save(patch) {
 function render() {
   const settings = state.settings || {};
   albumHelp.textContent = state.demoPhotos
-    ? "The real list is the albums on your Immich server. Until that key is set, the only album is these original stand-in photos."
-    : "These are the albums on your Immich server.";
+    ? "The real list is the albums on your Immich server. Until that key is set, the only album is these original stand-in photos. Selected albums sit under the search and can be removed."
+    : state.albumsFailed
+      ? "The album list didn't load. It will be tried again. Selected albums sit under the search and can be removed."
+      : "Search the albums. Selected ones sit under the search and can be removed. The slideshow uses photos from every selected album.";
 
   albumsEl.innerHTML = "";
-  if (state.albumsFailed && !state.albums.length) {
-    albumsEl.innerHTML = '<p class="empty-note">The album list didn\'t load. It will be tried again.</p>';
-  } else if (!state.albums.length) {
-    albumsEl.innerHTML = '<p class="empty-note">No albums yet.</p>';
-  } else {
-    for (const album of state.albums) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "album";
-      if (album.id === settings.albumId) button.classList.add("selected");
-      const meta = document.createElement("span");
-      meta.className = "meta";
-      meta.textContent = album.id === settings.albumId ? "Selected" : album.count != null ? `${album.count}` : "";
-      button.append(document.createTextNode(album.name), meta);
-      button.addEventListener("click", () => {
-        save({ albumId: album.id }).catch(() => render());
-      });
-      albumsEl.appendChild(button);
-    }
-  }
+  const selectedIds = selectedAlbumIds(settings);
+  albumsEl.append(albumPicker(state.albums || [], selectedIds, !state.albumsFailed));
 
   timingEl.innerHTML = "";
   for (const [value, label] of INTERVALS) {
@@ -209,6 +193,119 @@ function render() {
     state.profile && state.profile !== "shared"
       ? `This address keeps album, timing, forecast, and layout for “${state.profile}”. Home Assistant roles are shared. The bare address uses the shared profile.`
       : "Both tablets share these settings. Add ?tablet=name on an address when a tablet should keep its own album, timing, forecast, and layout. Home Assistant roles stay shared.";
+}
+
+function selectedAlbumIds(settings) {
+  if (Array.isArray(settings?.albumIds)) return settings.albumIds.filter(Boolean);
+  return settings?.albumId ? [settings.albumId] : [];
+}
+
+function albumPicker(albums, selectedIds, live) {
+  const wrap = document.createElement("div");
+  const picker = document.createElement("div");
+  picker.className = "picker";
+  const search = document.createElement("input");
+  search.type = "search";
+  search.placeholder = "Search albums";
+  search.autocomplete = "off";
+  search.spellcheck = false;
+  search.setAttribute("aria-label", "Search albums");
+  search.setAttribute("aria-expanded", "false");
+  const list = document.createElement("div");
+  list.className = "picker-list";
+  list.hidden = true;
+  list.setAttribute("role", "listbox");
+
+  function matching(queryText) {
+    const query = queryText.trim().toLowerCase();
+    return albums
+      .filter((album) => {
+        const hay = `${album.name || ""} ${album.id || ""}`.toLowerCase();
+        return !query || hay.includes(query);
+      })
+      .slice(0, 40);
+  }
+
+  function paint(queryText) {
+    list.replaceChildren();
+    const items = live ? matching(queryText) : [];
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-note";
+      empty.textContent = !live
+        ? "The album list didn't load."
+        : albums.length
+          ? "No matching albums."
+          : "No albums yet.";
+      list.append(empty);
+      return;
+    }
+    for (const album of items) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "picker-row";
+      button.setAttribute("role", "option");
+      if (selectedIds.includes(album.id)) button.classList.add("selected");
+      const title = document.createElement("span");
+      title.className = "picker-name";
+      title.textContent = album.name || album.id;
+      button.append(title);
+      if (album.id && album.name && album.name !== album.id) {
+        const id = document.createElement("span");
+        id.className = "picker-id";
+        id.textContent = album.id;
+        button.append(id);
+      }
+      button.addEventListener("click", () => {
+        list.hidden = true;
+        search.setAttribute("aria-expanded", "false");
+        search.value = "";
+        if (selectedIds.includes(album.id)) return;
+        save({ albumIds: [...selectedIds, album.id] }).catch(() => render());
+      });
+      list.append(button);
+    }
+  }
+
+  function open() {
+    list.hidden = false;
+    search.setAttribute("aria-expanded", "true");
+    paint(search.value);
+  }
+
+  search.addEventListener("focus", open);
+  search.addEventListener("input", open);
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      list.hidden = true;
+      search.setAttribute("aria-expanded", "false");
+    }
+  });
+  picker.append(search, list);
+
+  const chips = document.createElement("div");
+  chips.className = "chips";
+  const byId = new Map(albums.map((album) => [album.id, album]));
+  for (const id of selectedIds) {
+    const album = byId.get(id);
+    const name = album?.name || id;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.setAttribute("aria-label", `Remove ${name}`);
+    const label = document.createElement("span");
+    label.textContent = name;
+    const remove = document.createElement("span");
+    remove.className = "chip-remove";
+    remove.textContent = "Remove";
+    chip.append(label, remove);
+    chip.addEventListener("click", () => {
+      save({ albumIds: selectedIds.filter((item) => item !== id) }).catch(() => render());
+    });
+    chips.append(chip);
+  }
+  wrap.append(picker, chips);
+  return wrap;
 }
 
 function renderRoles() {

@@ -87,10 +87,16 @@ function facesFromAsset(asset) {
   return faces;
 }
 
-function photoFromAsset(asset) {
+function positive(value) {
+  const number = Number(value);
+  return number > 0 ? number : 0;
+}
+
+export function photoFromAsset(asset) {
   if (!asset?.id || asset.type === "VIDEO") return null;
-  const width = Number(asset.exifInfo?.exifImageWidth);
-  const height = Number(asset.exifInfo?.exifImageHeight);
+  const exif = asset.exifInfo || {};
+  const width = positive(asset.width) || positive(exif.exifImageWidth) || positive(exif.imageWidth);
+  const height = positive(asset.height) || positive(exif.exifImageHeight) || positive(exif.imageHeight);
   if (!(width > 0) || !(height > 0)) return null;
   return {
     id: asset.id,
@@ -100,13 +106,24 @@ function photoFromAsset(asset) {
   };
 }
 
+export function assetsFromSearch(payload) {
+  const bucket = payload?.assets;
+  const items = Array.isArray(bucket?.items) ? bucket.items : Array.isArray(bucket) ? bucket : [];
+  const next = bucket?.nextPage;
+  const nextPage = typeof next === "number" && next > 0 ? next : typeof next === "string" && /^\d+$/.test(next) ? Number(next) : null;
+  return { items, nextPage };
+}
+
 export function createImmich(config) {
   const cacheDir = path.join(config.dataDir, "cache");
   let albums = [];
   let albumsAt = 0;
   const collections = new Map();
 
-  async function request(urlPath, accept) {
+  async function request(urlPath, options = {}) {
+    const accept = typeof options === "string" ? options : options.accept;
+    const method = typeof options === "string" ? "GET" : options.method || "GET";
+    const payload = typeof options === "string" || options.body == null ? undefined : JSON.stringify(options.body);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20000);
     const target = `${config.immichUrl}${urlPath}`;
@@ -114,16 +131,18 @@ export function createImmich(config) {
       "x-api-key": config.immichApiKey,
       Accept: accept || "application/json",
     };
+    if (payload) headers["Content-Type"] = "application/json";
+    const init = { method, body: payload, signal: controller.signal, headers };
     try {
       let response;
       try {
-        response = await fetch(target, { signal: controller.signal, headers });
+        response = await fetch(target, init);
       } catch (error) {
         if (!isEnotfound(error)) throw error;
         const hostname = new URL(config.immichUrl).hostname;
         const address = hostname ? await magicDnsAddress(hostname) : null;
         if (!address) throw error;
-        response = await fetch(urlForAddress(target, address), { signal: controller.signal, headers });
+        response = await fetch(urlForAddress(target, address), init);
       }
       if (!response.ok) {
         const error = new Error(`status ${response.status}`);
@@ -163,6 +182,22 @@ export function createImmich(config) {
     }
   }
 
+  async function searchAlbumAssets(albumId) {
+    const assets = [];
+    let page = 1;
+    for (let guard = 0; guard < 100; guard += 1) {
+      const response = await request("/api/search/metadata", {
+        method: "POST",
+        body: { albumIds: [albumId], size: 1000, page },
+      });
+      const parsed = assetsFromSearch(await response.json());
+      assets.push(...parsed.items);
+      if (!parsed.nextPage || parsed.nextPage === page || !parsed.items.length) break;
+      page = parsed.nextPage;
+    }
+    return assets;
+  }
+
   async function photosFor(albumId) {
     if (config.demoPhotos || albumId === "demo") return DEMO_PHOTOS.map((photo) => ({ ...photo, faces: [] }));
     const cached = collections.get(albumId);
@@ -170,9 +205,9 @@ export function createImmich(config) {
     try {
       const response = await request(`/api/albums/${encodeURIComponent(albumId)}`);
       const body = await response.json();
-      let assets = Array.isArray(body.assets) ? body.assets : [];
-      const missingFaces = assets.some((asset) => !Array.isArray(asset.people));
-      if (missingFaces) {
+      // Current Immich album responses omit assets. Older ones still embed them.
+      let assets = Array.isArray(body.assets) ? body.assets : await searchAlbumAssets(albumId);
+      if (assets.some((asset) => asset?.type !== "VIDEO" && asset?.id && !photoFromAsset(asset))) {
         assets = await attachFaces(assets);
       }
       const photos = assets.map(photoFromAsset).filter(Boolean);
@@ -187,7 +222,7 @@ export function createImmich(config) {
   async function attachFaces(assets) {
     const out = [];
     for (const asset of assets) {
-      if (Array.isArray(asset.people) || asset.type === "VIDEO") {
+      if (asset?.type === "VIDEO" || (Array.isArray(asset?.people) && photoFromAsset(asset))) {
         out.push(asset);
         continue;
       }
