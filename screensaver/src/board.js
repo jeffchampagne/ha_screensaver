@@ -8,21 +8,29 @@ export const ELEMENT_TYPES = ["clock", "date", "indoor", "weather", "photos"];
 
 const TYPE_SET = new Set(ELEMENT_TYPES);
 const MIN_W = 0.08;
-const MIN_H = 0.04;
+const MIN_H = 0.02;
+const ALIGN_X = new Set(["left", "center", "right"]);
+const ALIGN_Y = new Set(["top", "middle", "bottom"]);
 
 export function defaultLayout() {
   return {
     portrait: [
       box("photos", "photos", 0, 0, 1, 1, { scrim: true }),
       box("clock", "clock", 0.04, 0.03, 0.6, 0.09, { hour12: true }),
-      box("date", "date", 0.04, 0.135, 0.55, 0.04, { style: "long", lock: { id: "clock", edge: "bottom", gap: 0.015 } }),
+      box("date", "date", 0.04, 0.135, 0.55, 0.04, {
+        style: "long",
+        lock: { id: "clock", edge: "bottom", gap: 0.1667, scale: 0.4444, spread: 6.1111 },
+      }),
       box("indoor", "indoor", 0.66, 0.028, 0.3, 0.16, { label: false }),
       box("weather", "weather", 0.022, 0.78, 0.956, 0.22, { facts: true }),
     ],
     landscape: [
       box("photos", "photos", 0, 0, 1, 1, { scrim: true }),
       box("clock", "clock", 0.03, 0.03, 0.34, 0.14, { hour12: true }),
-      box("date", "date", 0.03, 0.185, 0.32, 0.045, { style: "long", lock: { id: "clock", edge: "bottom", gap: 0.015 } }),
+      box("date", "date", 0.03, 0.185, 0.32, 0.045, {
+        style: "long",
+        lock: { id: "clock", edge: "bottom", gap: 0.1071, scale: 0.3214, spread: 2.2857 },
+      }),
       box("indoor", "indoor", 0.78, 0.03, 0.19, 0.2, { label: false }),
       box("weather", "weather", 0.022, 0.68, 0.956, 0.32, { facts: true }),
     ],
@@ -85,6 +93,9 @@ function normalizeElement(raw, index) {
   if (raw.type === "photos") element.scrim = raw.scrim !== false;
   const lock = cleanLock(raw.lock, element.id);
   if (lock) element.lock = lock;
+  const defaultY = raw.type === "weather" ? "bottom" : "top";
+  if (ALIGN_X.has(raw.alignX) && raw.alignX !== "left") element.alignX = raw.alignX;
+  if (ALIGN_Y.has(raw.alignY) && raw.alignY !== defaultY) element.alignY = raw.alignY;
   return element;
 }
 

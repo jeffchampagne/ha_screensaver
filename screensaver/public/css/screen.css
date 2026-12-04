@@ -690,7 +690,25 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
 
 .widget-body {
   height: 100%;
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
   overflow: hidden;
+}
+
+.widget-body[data-align-x="center"] { justify-content: center; }
+.widget-body[data-align-x="right"] { justify-content: flex-end; }
+.widget-body[data-align-y="top"] { align-items: flex-start; }
+.widget-body[data-align-y="middle"] { align-items: center; }
+.widget-body[data-align-y="bottom"] { align-items: flex-end; }
+
+.widget .time,
+.widget .date,
+.widget .indoor-stack {
+  width: max-content;
+  max-width: 100%;
+  flex: none;
 }
 
 .photo-field {

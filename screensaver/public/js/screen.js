@@ -1,6 +1,6 @@
 import { climateIcon, moonIcon, weatherIcon } from "./icons.js";
 import { fitFontSize, PERIOD_SCALE, TEXT_LINE } from "./fit.js";
-import { activeLocks, applyLock, lockGap, lockOrder, nearestEdge, repairLock } from "./locks.js";
+import { activeLocks, applyLock, captureClockDate, lockGap, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock } from "./locks.js";
 
 const params = new URLSearchParams(location.search);
 const tablet = params.get("tablet");
@@ -442,6 +442,7 @@ function renderWidget(element) {
     body.append(field);
   }
   widget.append(body);
+  applyAlign(widget, element);
   if (editing) addChrome(widget, element);
   return widget;
 }
@@ -507,7 +508,14 @@ function addChrome(widget, element) {
       customLayout = true;
       if (element.lock) {
         const anchor = elements.find((item) => item.id === element.lock.id);
-        if (anchor) element.lock.gap = lockGap(element.lock.edge, contentBox(anchor), element);
+        if (anchor?.type === "clock" && element.type === "date") {
+          const box = contentBox(anchor);
+          const span = box.bottom - box.top;
+          const captured = captureClockDate(anchor.id, element, box.bottom, span > 0.005 ? span : anchor.h);
+          if (captured) element.lock = captured;
+        } else if (anchor) {
+          element.lock.gap = lockGap(element.lock.edge, contentBox(anchor), element);
+        }
       }
       applyLocks(element.id);
       if (element.type === "photos") fieldById.get(element.id)?.restart();
@@ -626,7 +634,49 @@ function openOptions(element) {
       }),
     );
   }
-  options.append(head, help, row, lockOptions(element));
+  options.append(head, help, row, alignmentOptions(element), lockOptions(element));
+}
+
+function alignmentOptions(element) {
+  const wrap = document.createElement("div");
+  const help = document.createElement("p");
+  help.className = "help";
+  help.textContent = "Alignment";
+  const horizontal = document.createElement("div");
+  horizontal.className = "pills";
+  for (const [value, label] of [["left", "Left"], ["center", "Center"], ["right", "Right"]]) {
+    horizontal.append(optionButton(label, (element.alignX || "left") === value, () => {
+      if (value === "left") delete element.alignX;
+      else element.alignX = value;
+      commitOption(element);
+    }));
+  }
+  const vertical = document.createElement("div");
+  vertical.className = "pills";
+  const fallback = element.type === "weather" ? "bottom" : "top";
+  for (const [value, label] of [["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]]) {
+    vertical.append(optionButton(label, (element.alignY || fallback) === value, () => {
+      if (value === fallback) delete element.alignY;
+      else element.alignY = value;
+      commitOption(element);
+    }));
+  }
+  wrap.append(help, horizontal, vertical);
+  return wrap;
+}
+
+function applyAlign(widget, element) {
+  const body = widget.querySelector(".widget-body");
+  if (!body) return;
+  const x = element.alignX || "left";
+  const y = element.alignY || (element.type === "weather" ? "bottom" : "top");
+  body.dataset.alignX = x;
+  body.dataset.alignY = y;
+  if (element.type !== "weather") return;
+  const wrap = widget.querySelector(".weather-wrap");
+  if (!wrap) return;
+  wrap.style.justifyContent = y === "top" ? "flex-start" : y === "middle" ? "center" : "flex-end";
+  wrap.style.alignItems = x === "center" ? "center" : x === "right" ? "flex-end" : "";
 }
 
 function elementName(element) {
@@ -664,6 +714,23 @@ function applyLocks(skipId) {
     const anchor = byId.get(element.lock.id);
     if (!anchor) {
       delete element.lock;
+      continue;
+    }
+    if (element.type === "date" && anchor.type === "clock") {
+      element.lock = relateClockDate(element, anchor);
+      const box = contentBox(anchor);
+      const span = box.bottom - box.top;
+      const placed = placeClockDate(element, box.bottom, span > 0.005 ? span : anchor.h);
+      if (!placed) continue;
+      element.x = placed.x;
+      element.y = placed.y;
+      element.w = placed.w;
+      element.h = placed.h;
+      const widget = board.querySelector(`[data-id="${CSS.escape(element.id)}"]`);
+      if (widget) {
+        place(widget, element);
+        scaleWidget(widget, element);
+      }
       continue;
     }
     const box = contentBox(anchor);
@@ -726,6 +793,7 @@ function commitOption(element) {
     fillText(widget, element);
   }
   scaleWidget(widget, element);
+  applyAlign(widget, element);
   customLayout = true;
   saveLayout();
   openOptions(element);
@@ -1026,7 +1094,12 @@ function createField(element, index) {
       const image = document.createElement("img");
       image.alt = "";
       image.style.objectFit = cell.fit === "contain" ? "contain" : "cover";
-      image.style.objectPosition = `${cell.panX * 100}% ${cell.panY * 100}%`;
+      if (element.alignX || element.alignY) {
+        const alignY = element.alignY === "middle" ? "center" : (element.alignY || "center");
+        image.style.objectPosition = `${element.alignX || "center"} ${alignY}`;
+      } else {
+        image.style.objectPosition = `${cell.panX * 100}% ${cell.panY * 100}%`;
+      }
       image.src = cell.url;
       node.append(image);
       layer.append(node);

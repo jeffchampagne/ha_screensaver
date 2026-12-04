@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { defaultLayout, normalizeLayout } from "../src/board.js";
 import { fitFontSize, PERIOD_SCALE, TEXT_LINE } from "../public/js/fit.js";
-import { activeLocks, applyLock, lockOrder, nearestEdge, repairLock } from "../public/js/locks.js";
+import { activeLocks, applyLock, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock } from "../public/js/locks.js";
 import { createSettings } from "../src/settings.js";
 
 test("the built-in layout has the screensaver's own elements in both shapes", () => {
@@ -19,9 +19,15 @@ test("the built-in layout has the screensaver's own elements in both shapes", ()
   for (const shape of ["portrait", "landscape"]) {
     const date = layout[shape].find((element) => element.type === "date");
     const clock = layout[shape].find((element) => element.type === "clock");
-    assert.deepEqual(date.lock, { id: "clock", edge: "bottom", gap: 0.015 });
+    assert.equal(date.lock.edge, "bottom");
+    assert.equal(date.lock.id, "clock");
+    assert.equal(Math.round(date.lock.gap * clock.h * 10000) / 10000, 0.015);
+    assert.equal(Math.round(date.lock.scale * clock.h * 10000) / 10000, date.h);
+    assert.equal(Math.round(date.lock.spread * clock.h * 10000) / 10000, date.w);
     assert.equal(date.y, Math.round((clock.y + clock.h + 0.015) * 10000) / 10000);
     assert.equal(clock.lock, undefined);
+    assert.equal(date.alignX, undefined);
+    assert.equal(clock.alignY, undefined);
   }
 });
 
@@ -73,6 +79,62 @@ test("a date locked to the clock bottom keeps its gap when the clock block moves
     { id: "clock" },
   ]);
   assert.deepEqual(order.map((element) => element.id), ["date", "indoor"]);
+});
+
+test("a shorter clock shrinks the date and the gap by the same ratio", () => {
+  const clock = { id: "clock", type: "clock", x: 0.04, y: 0.03, w: 0.6, h: 0.09 };
+  const date = {
+    id: "date",
+    type: "date",
+    x: 0.04,
+    y: 0.135,
+    w: 0.55,
+    h: 0.04,
+    lock: { id: "clock", edge: "bottom", gap: 0.015 },
+  };
+  const lock = relateClockDate(date, clock);
+  assert.equal(lock.edge, "bottom");
+  assert.equal(lock.scale, 0.4444);
+  assert.equal(lock.gap, 0.1667);
+  assert.equal(lock.spread, 6.1111);
+  const full = placeClockDate({ ...date, lock }, clock.y + clock.h, clock.h);
+  assert.equal(full.h, 0.04);
+  assert.equal(full.w, 0.55);
+  assert.equal(full.y, 0.135);
+  const half = placeClockDate({ ...date, lock }, 0.06, clock.h / 2);
+  assert.equal(half.h, 0.02);
+  assert.equal(half.y, 0.0675);
+  assert.ok(half.w < date.w);
+  const css = fs.readFileSync(new URL("../public/css/screen.css", import.meta.url), "utf8");
+  assert.match(css, /data-align-x="right"/);
+  assert.match(css, /data-align-y="bottom"/);
+});
+
+test("alignment is stored only when it differs from the current look", () => {
+  const layout = normalizeLayout({
+    portrait: [
+      { id: "indoor", type: "indoor", x: 0.6, y: 0.03, w: 0.3, h: 0.12, alignX: "right", alignY: "top" },
+      { id: "clock", type: "clock", x: 0.04, y: 0.03, w: 0.4, h: 0.1, alignX: "left", alignY: "top" },
+      { id: "date", type: "date", x: 0.04, y: 0.14, w: 0.4, h: 0.04, alignX: "center", alignY: "middle" },
+      { id: "weather", type: "weather", x: 0.02, y: 0.7, w: 0.9, h: 0.24, alignX: "nope", alignY: "bottom" },
+      { id: "weather-2", type: "weather", x: 0.02, y: 0.4, w: 0.9, h: 0.2, alignY: "top" },
+    ],
+    landscape: [],
+  });
+  const indoor = layout.portrait.find((element) => element.id === "indoor");
+  const clock = layout.portrait.find((element) => element.id === "clock");
+  const date = layout.portrait.find((element) => element.id === "date");
+  const weather = layout.portrait.find((element) => element.id === "weather");
+  const raised = layout.portrait.find((element) => element.id === "weather-2");
+  assert.equal(indoor.alignX, "right");
+  assert.equal(indoor.alignY, undefined);
+  assert.equal(clock.alignX, undefined);
+  assert.equal(clock.alignY, undefined);
+  assert.equal(date.alignX, "center");
+  assert.equal(date.alignY, "middle");
+  assert.equal(weather.alignX, undefined);
+  assert.equal(weather.alignY, undefined);
+  assert.equal(raised.alignY, "top");
 });
 
 test("a mutual clock and date attach keeps the lower one and the side it sits on", () => {

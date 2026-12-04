@@ -12,7 +12,67 @@ export function cleanLock(raw, selfId) {
   if (!id || id === selfId || !EDGE_SET.has(raw.edge)) return null;
   const gap = Number(raw.gap);
   if (!Number.isFinite(gap)) return null;
-  return { id, edge: raw.edge, gap: round(Math.min(1, Math.max(-1, gap))) };
+  const lock = { id, edge: raw.edge, gap: round(Math.min(1, Math.max(-1, gap))) };
+  const scale = Number(raw.scale);
+  const spread = Number(raw.spread);
+  if (scale > 0) lock.scale = round(Math.min(4, scale));
+  if (spread > 0) lock.spread = round(Math.min(20, spread));
+  return lock;
+}
+
+// The date follows the clock's rendered height, not a fixed slice of the stage.
+// scale and spread are the date box compared with the clock height that was
+// current when the lock was saved. gap is the space under the clock, in the
+// same units. A later shorter clock shrinks the date and the gap together.
+export function relateClockDate(date, clock) {
+  if (!date?.lock || !clock || date.lock.id !== clock.id) return date?.lock || null;
+  if (date.type !== "date" || clock.type !== "clock") return date.lock;
+  if (date.lock.scale > 0) {
+    return {
+      id: clock.id,
+      edge: "bottom",
+      gap: round(Number(date.lock.gap) || 0),
+      scale: round(date.lock.scale),
+      ...(date.lock.spread > 0 ? { spread: round(date.lock.spread) } : {}),
+    };
+  }
+  const basis = clock.h > 0 ? clock.h : 1;
+  let stageGap = Number(date.lock.gap);
+  if (date.lock.edge !== "bottom" || !(stageGap >= 0)) stageGap = date.y - (clock.y + clock.h);
+  const lock = {
+    id: clock.id,
+    edge: "bottom",
+    gap: round(stageGap / basis),
+    scale: round(date.h / basis),
+  };
+  if (date.w > 0) lock.spread = round(date.w / basis);
+  return lock;
+}
+
+export function placeClockDate(date, clockBottom, renderedHeight) {
+  const lock = date?.lock;
+  const span = Number(renderedHeight);
+  if (!lock || !(lock.scale > 0) || !(span > 0)) return null;
+  const h = round(Math.min(0.8, Math.max(0.02, lock.scale * span)));
+  const gap = round(lock.gap * span);
+  let w = date.w;
+  if (lock.spread > 0) w = round(Math.min(1, Math.max(0.08, lock.spread * span)));
+  const x = round(Math.min(Math.max(0, date.x), Math.max(0, 1 - w)));
+  const y = round(Math.min(Math.max(0, clockBottom + gap), Math.max(0, 1 - h)));
+  return { x, y, w, h };
+}
+
+export function captureClockDate(anchorId, date, clockBottom, renderedHeight) {
+  const span = Number(renderedHeight);
+  if (!(span > 0)) return null;
+  const lock = {
+    id: anchorId,
+    edge: "bottom",
+    gap: round((date.y - clockBottom) / span),
+    scale: round(date.h / span),
+  };
+  if (date.w > 0) lock.spread = round(date.w / span);
+  return lock;
 }
 
 export function nearestEdge(anchor, element) {
