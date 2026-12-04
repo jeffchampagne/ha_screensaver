@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { applyAddonOptions, loadConfig } from "../src/config.js";
 import { immichFailure, isEnotfound, urlForAddress } from "../src/immich.js";
-import { chooseSunset, roleChoices } from "../src/ha.js";
+import { chooseSunset, haFailure, roleChoices } from "../src/ha.js";
 
 const EVENING = new Date("2026-12-03T23:30:00Z");
 const TODAY_SETTING = "2026-12-03T21:29:00Z";
@@ -74,7 +74,7 @@ test("blank add-on options keep demo mode", () => {
   process.env.ADDON_OPTIONS = file;
   try {
     const config = loadConfig(dir);
-    assert.equal(config.haUrl, "http://supervisor/core");
+    assert.equal(config.haUrl, "http://127.0.0.1:8123");
     assert.equal(config.haToken, "");
     assert.equal(config.demoHome, true);
     assert.equal(config.demoPhotos, true);
@@ -112,6 +112,21 @@ test("add-on panel values replace empty secrets and map the Immich key", () => {
   assert.equal(config.port, 8790);
   assert.equal(config.demoHome, false);
   assert.equal(config.demoPhotos, false);
+});
+
+test("a Home Assistant failure log keeps the host, status, and error name", () => {
+  const denied = new Error("status");
+  denied.status = 401;
+  assert.equal(
+    haFailure("http://127.0.0.1:8123/api/states", denied),
+    "Home Assistant request failed host=127.0.0.1 status=401 error=unauthorized",
+  );
+  const missing = new Error("getaddrinfo");
+  missing.code = "ENOTFOUND";
+  assert.equal(
+    haFailure("http://homeassistant.local:8123/api/states", missing),
+    "Home Assistant request failed host=homeassistant.local status=none error=ENOTFOUND",
+  );
 });
 
 test("an Immich failure log keeps the host, status, and error name", () => {

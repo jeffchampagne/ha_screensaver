@@ -684,11 +684,20 @@ function starPolygon(scale) {
 }
 
 function effectNow() {
-  const name = state?.settings?.transition;
-  const ms = Number(state?.settings?.transitionMs);
+  const settings = state?.settings || {};
+  const raw = Array.isArray(settings.transitions) && settings.transitions.length
+    ? settings.transitions
+    : [settings.transition];
+  const pool = raw
+    .map((name) => (name === "sparkle" ? "confetti" : name))
+    .filter((name) => Object.hasOwn(SLIDES, name) || name === "fade" || name === "star" || name === "confetti");
+  const choices = pool.length ? pool : ["fade"];
+  const ms = Number(settings.transitionMs);
+  const size = settings.confettiSize;
   return {
-    name: Object.hasOwn(SLIDES, name) || name === "fade" || name === "star" || name === "sparkle" ? name : "fade",
+    name: choices[Math.floor(Math.random() * choices.length)],
     ms: [400, 1000, 1800, 3000].includes(ms) ? ms : 1000,
+    confettiSize: size === "small" || size === "large" ? size : "medium",
   };
 }
 
@@ -697,26 +706,70 @@ function resetLayer(layer) {
   layer.style.transition = "";
   layer.style.transform = "";
   layer.style.clipPath = "";
+  layer.style.background = "";
+  layer.querySelector(".shatter")?.remove();
   layer.querySelector(".confetti")?.remove();
 }
 
-function addConfetti(layer, ms) {
+function shatter(layer, ms, sizeName) {
+  const bounds = layer.getBoundingClientRect();
+  const width = Math.max(1, bounds.width);
+  const height = Math.max(1, bounds.height);
+  const count = sizeName === "small" ? 420 : sizeName === "large" ? 70 : 180;
+  const cols = Math.max(4, Math.round(Math.sqrt(count * (width / height))));
+  const rows = Math.max(3, Math.round(count / cols));
+  const tileW = width / cols;
+  const tileH = height / rows;
   const burst = document.createElement("div");
-  burst.className = "confetti";
-  const colors = ["#fff4c2", "#ffffff", "#f3b6c8", "#b9dcff", "#c6f0cf", "#f6c27a"];
-  for (let i = 0; i < 42; i += 1) {
-    const bit = document.createElement("span");
-    bit.className = i % 5 === 0 ? "star" : i % 2 === 0 ? "dot" : "rect";
-    bit.style.left = `${Math.random() * 100}%`;
-    bit.style.top = `${Math.random() * 100}%`;
-    bit.style.background = colors[i % colors.length];
-    bit.style.setProperty("--dx", `${(Math.random() - 0.5) * 70}%`);
-    bit.style.setProperty("--dy", `${(Math.random() - 0.65) * 80}%`);
-    bit.style.setProperty("--rot", `${Math.random() * 540 - 180}deg`);
-    bit.style.animationDuration = `${ms}ms`;
-    burst.append(bit);
+  burst.className = "shatter";
+  const images = [...layer.querySelectorAll("img")];
+  const painted = getComputedStyle(layer);
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const x = col * tileW;
+      const y = row * tileH;
+      const tile = document.createElement("span");
+      tile.className = "shard";
+      tile.style.left = `${x}px`;
+      tile.style.top = `${y}px`;
+      tile.style.width = `${Math.ceil(tileW)}px`;
+      tile.style.height = `${Math.ceil(tileH)}px`;
+      if (images.length) {
+        for (const image of images) {
+          const cell = image.parentElement;
+          if (!cell) continue;
+          const cellRect = cell.getBoundingClientRect();
+          const cellX = cellRect.left - bounds.left;
+          const cellY = cellRect.top - bounds.top;
+          const overlap = x < cellX + cellRect.width && x + tileW > cellX && y < cellY + cellRect.height && y + tileH > cellY;
+          if (!overlap) continue;
+          const clone = document.createElement("img");
+          clone.alt = "";
+          clone.src = image.currentSrc || image.src;
+          clone.style.position = "absolute";
+          clone.style.width = `${cellRect.width}px`;
+          clone.style.height = `${cellRect.height}px`;
+          clone.style.left = `${cellX - x}px`;
+          clone.style.top = `${cellY - y}px`;
+          clone.style.objectFit = image.style.objectFit || "cover";
+          clone.style.objectPosition = image.style.objectPosition || "50% 50%";
+          tile.append(clone);
+        }
+      } else if (painted.backgroundImage && painted.backgroundImage !== "none") {
+        tile.style.backgroundImage = painted.backgroundImage;
+        tile.style.backgroundSize = `${width}px ${height}px`;
+        tile.style.backgroundPosition = `${-x}px ${-y}px`;
+        tile.style.backgroundRepeat = "no-repeat";
+      }
+      tile.style.setProperty("--dx", `${(Math.random() - 0.5) * width * 0.55}px`);
+      tile.style.setProperty("--dy", `${height * (0.12 + Math.random() * 0.55)}px`);
+      tile.style.setProperty("--rot", `${(Math.random() - 0.5) * 360}deg`);
+      tile.style.animationDuration = `${ms}ms`;
+      tile.style.animationDelay = `${Math.random() * Math.min(90, ms * 0.12)}ms`;
+      burst.append(tile);
+    }
   }
-  layer.append(burst);
+  return burst;
 }
 
 let effectSerial = 0;
@@ -735,6 +788,20 @@ function beginEffect(outgoing, incoming, fx) {
 
   incoming.style.transition = "none";
   outgoing.style.transition = "none";
+  if (fx.name === "confetti") {
+    incoming.classList.add("on");
+    outgoing.style.transform = "";
+    outgoing.style.clipPath = "";
+    const field = incoming.parentElement;
+    if (field) field.insertBefore(incoming, outgoing);
+    const burst = shatter(outgoing, ms, fx.confettiSize);
+    outgoing.style.background = "transparent";
+    outgoing.append(burst);
+    for (const node of outgoing.children) {
+      if (node !== burst) node.style.visibility = "hidden";
+    }
+    return;
+  }
   if (fx.name === "star") {
     incoming.style.clipPath = starPolygon(0);
     incoming.classList.add("on");
@@ -766,7 +833,6 @@ function beginEffect(outgoing, incoming, fx) {
   void incoming.offsetWidth;
   incoming.classList.add("on");
   outgoing.classList.remove("on");
-  if (fx.name === "sparkle") addConfetti(incoming, ms);
 }
 
 function createField(element, index) {

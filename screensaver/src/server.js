@@ -251,7 +251,7 @@ const server = http.createServer(async (request, response) => {
         if (Object.prototype.hasOwnProperty.call(patch, "roles")) {
           home.setRoles(settings.setRoles(patch.roles));
         }
-        const profileKeys = ["albumId", "intervalSec", "forecast", "transition", "transitionMs", "layout"];
+        const profileKeys = ["albumId", "intervalSec", "forecast", "transition", "transitions", "transitionMs", "confettiSize", "layout"];
         const saved = profileKeys.some((key) => Object.prototype.hasOwnProperty.call(patch, key))
           ? settings.set(profile, patch)
           : settings.get(profile);

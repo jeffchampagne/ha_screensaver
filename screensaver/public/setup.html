@@ -39,8 +39,10 @@
       <section>
         <h2>Photo transition</h2>
         <p class="help">
-          How the next frame comes in. Slide left, slide right, slide up, slide down, fade, a star
-          wipe, or sparkles. The preview uses that choice and the speed.
+          Pick one or more. Each photo change uses one of the selected transitions at random.
+          Slide left, slide right, slide up, slide down, fade, a star wipe, or confetti. Confetti
+          breaks the current photo into pieces so the next photo shows through. The preview plays
+          that mix at the chosen speed.
         </p>
         <div id="transition-preview" class="transition-preview" aria-hidden="true">
           <div class="preview-frame frame-a"></div>
@@ -49,6 +51,8 @@
         <div id="transition" class="pills"></div>
         <p class="help">Speed</p>
         <div id="transition-speed" class="pills"></div>
+        <p id="confetti-size-label" class="help">Confetti size</p>
+        <div id="confetti-size" class="pills"></div>
       </section>
 
       <section>

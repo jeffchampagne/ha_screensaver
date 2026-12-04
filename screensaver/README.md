@@ -8,7 +8,7 @@ The page is http://<home-assistant-host>:8787/
 The editor is http://<home-assistant-host>:8787/edit
 Setup is http://<home-assistant-host>:8787/setup
 
-A blank ha_url uses http://127.0.0.1:8123, because this add-on uses the host network. ha_token is still required for live data.
+A blank ha_url uses http://127.0.0.1:8123, because this add-on uses the host network. The supervisor proxy rejects a Home Assistant long-lived token, so the entity list is loaded from core on this host. ha_token is still required for live data.
 
 Immich names that only Tailscale MagicDNS knows are looked up there when the system DNS has no record.
 

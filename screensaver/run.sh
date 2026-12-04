@@ -11,11 +11,11 @@ if [ "$(id -u)" = "0" ]; then
   if [ -d /data ]; then
     chown node:node /data
   fi
-  # Host networking has no Docker name for Supervisor. A blank ha_url then uses the core on this host.
-  ha=""
-  if ! getent hosts supervisor >/dev/null 2>&1; then
-    ha="HA_URL=http://127.0.0.1:8123"
-  fi
+  # The name supervisor still resolves on the host network, but that proxy only
+  # accepts an add-on supervisor token. A saved Home Assistant token is rejected
+  # there (Unknown Home Assistant API access). A blank ha_url uses core on this host.
+  # A ha_url set in the panel still wins over this default.
+  ha="HA_URL=http://127.0.0.1:8123"
   cmd="cd /app && ${ha} exec node src/server.js"
   if [ -f /data/options.json ]; then
     dir=/tmp/screensaver-options

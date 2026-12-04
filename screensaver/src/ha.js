@@ -93,11 +93,36 @@ export function chooseSunset({ nextSetting, now = new Date(), remembered = null 
   return { sunset: null, sunsetDay: null, remembered: null };
 }
 
+const HA_HTTP_NAMES = {
+  401: "unauthorized",
+  403: "forbidden",
+  404: "not-found",
+  408: "timeout",
+  429: "too-many",
+};
+
+export function haFailure(url, error) {
+  let host = "unknown";
+  try {
+    host = new URL(url).hostname || host;
+  } catch {
+    host = "unknown";
+  }
+  const status = Number.isInteger(error?.status) ? error.status : "none";
+  const code = error?.cause?.code || error?.code;
+  let name = "request-failed";
+  if (typeof code === "string" && /^[A-Za-z0-9_]+$/.test(code)) name = code;
+  else if (error?.name === "AbortError") name = "timeout";
+  else if (status !== "none") name = HA_HTTP_NAMES[status] || "http";
+  return `Home Assistant request failed host=${host} status=${status} error=${name}`;
+}
+
 async function haFetch(config, path, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
+  const url = `${config.haUrl}${path}`;
   try {
-    const response = await fetch(`${config.haUrl}${path}`, {
+    const response = await fetch(url, {
       method: options.method || "GET",
       body: options.body,
       signal: controller.signal,
@@ -107,9 +132,14 @@ async function haFetch(config, path, options = {}) {
       },
     });
     if (!response.ok) {
-      throw new Error(`status ${response.status}`);
+      const error = new Error("status");
+      error.status = response.status;
+      throw error;
     }
     return await response.json();
+  } catch (error) {
+    console.error(haFailure(url, error));
+    throw error;
   } finally {
     clearTimeout(timer);
   }

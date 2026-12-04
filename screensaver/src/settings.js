@@ -3,12 +3,39 @@ import path from "node:path";
 import { normalizeLayout } from "./board.js";
 
 export const INTERVALS = [10, 15, 30, 60, 300];
-export const TRANSITIONS = ["slide-left", "slide-right", "slide-up", "slide-down", "fade", "star", "sparkle"];
+export const TRANSITIONS = ["slide-left", "slide-right", "slide-up", "slide-down", "fade", "star", "confetti"];
 export const TRANSITION_SPEEDS = [400, 1000, 1800, 3000];
+export const CONFETTI_SIZES = ["small", "medium", "large"];
 
 const INTERVAL_SET = new Set(INTERVALS);
 const TRANSITION_SET = new Set(TRANSITIONS);
 const SPEED_SET = new Set(TRANSITION_SPEEDS);
+const CONFETTI_SET = new Set(CONFETTI_SIZES);
+
+export function cleanTransitions(value, strict = false) {
+  const raw = Array.isArray(value) ? value : [value];
+  const picked = [];
+  for (const item of raw) {
+    if (item == null || item === "") continue;
+    const name = item === "sparkle" ? "confetti" : item;
+    if (!TRANSITION_SET.has(name)) {
+      if (strict) throw new Error("transition");
+      continue;
+    }
+    if (!picked.includes(name)) picked.push(name);
+  }
+  if (!picked.length) {
+    if (strict) throw new Error("transition");
+    return ["fade"];
+  }
+  return picked;
+}
+
+export function cleanConfettiSize(value, strict = false) {
+  if (CONFETTI_SET.has(value)) return value;
+  if (strict && value != null && value !== "") throw new Error("transition");
+  return "medium";
+}
 const ROLES_KEY = "$roles";
 const ROLE_KEYS = ["indoorTemperature", "weather", "sun", "moon"];
 
@@ -55,12 +82,17 @@ export function createSettings(file) {
   function get(profile) {
     const row = saved[profile] || {};
     const intervalSec = INTERVAL_SET.has(row.intervalSec) ? row.intervalSec : 15;
+    const transitions = cleanTransitions(
+      Array.isArray(row.transitions) ? row.transitions : [row.transition],
+    );
     return {
       albumId: typeof row.albumId === "string" && row.albumId ? row.albumId : null,
       intervalSec,
       forecast: normalizeForecast(row.forecast),
-      transition: TRANSITION_SET.has(row.transition) ? row.transition : "fade",
+      transition: transitions[0],
+      transitions,
       transitionMs: SPEED_SET.has(row.transitionMs) ? row.transitionMs : 1000,
+      confettiSize: cleanConfettiSize(row.confettiSize),
       layout: normalizeLayout(row.layout),
     };
   }
@@ -81,14 +113,20 @@ export function createSettings(file) {
     if (Object.prototype.hasOwnProperty.call(patch, "forecast")) {
       next.forecast = normalizeForecast(patch.forecast);
     }
-    if (Object.prototype.hasOwnProperty.call(patch, "transition")) {
-      if (!TRANSITION_SET.has(patch.transition)) throw new Error("transition");
-      next.transition = patch.transition;
+    if (Object.prototype.hasOwnProperty.call(patch, "transitions")) {
+      next.transitions = cleanTransitions(patch.transitions, true);
+      next.transition = next.transitions[0];
+    } else if (Object.prototype.hasOwnProperty.call(patch, "transition")) {
+      next.transitions = cleanTransitions([patch.transition], true);
+      next.transition = next.transitions[0];
     }
     if (Object.prototype.hasOwnProperty.call(patch, "transitionMs")) {
       const speed = Number(patch.transitionMs);
       if (!SPEED_SET.has(speed)) throw new Error("transition");
       next.transitionMs = speed;
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, "confettiSize")) {
+      next.confettiSize = cleanConfettiSize(patch.confettiSize, true);
     }
     if (Object.prototype.hasOwnProperty.call(patch, "layout")) {
       const layout = normalizeLayout(patch.layout);
@@ -99,8 +137,10 @@ export function createSettings(file) {
       albumId: next.albumId,
       intervalSec: next.intervalSec,
       forecast: next.forecast,
-      transition: next.transition,
+      transition: next.transitions[0],
+      transitions: next.transitions,
       transitionMs: next.transitionMs,
+      confettiSize: next.confettiSize,
     };
     if (next.layout) stored.layout = next.layout;
     saved[profile] = stored;

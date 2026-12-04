@@ -7,6 +7,8 @@ const albumHelp = document.getElementById("album-help");
 const timingEl = document.getElementById("timing");
 const transitionEl = document.getElementById("transition");
 const transitionSpeedEl = document.getElementById("transition-speed");
+const confettiSizeEl = document.getElementById("confetti-size");
+const confettiSizeLabel = document.getElementById("confetti-size-label");
 const forecastEl = document.getElementById("forecast");
 const rolesEl = document.getElementById("roles");
 const rolesHelp = document.getElementById("roles-help");
@@ -40,7 +42,13 @@ const TRANSITIONS = [
   ["slide-down", "Slide down"],
   ["fade", "Fade"],
   ["star", "Star wipe"],
-  ["sparkle", "Sparkles"],
+  ["confetti", "Confetti"],
+];
+
+const CONFETTI_SIZES = [
+  ["small", "Small"],
+  ["medium", "Medium"],
+  ["large", "Large"],
 ];
 
 const SPEEDS = [
@@ -128,15 +136,22 @@ function render() {
 
   schedulePreview();
 
+  const selected = selectedTransitions(settings);
   transitionEl.innerHTML = "";
   for (const [value, label] of TRANSITIONS) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "pill";
     button.textContent = label;
-    if (value === (settings.transition || "fade")) button.classList.add("selected");
+    button.setAttribute("aria-pressed", selected.includes(value) ? "true" : "false");
+    if (selected.includes(value)) button.classList.add("selected");
     button.addEventListener("click", () => {
-      save({ transition: value }).catch(() => render());
+      const next = new Set(selected);
+      if (next.has(value)) next.delete(value);
+      else next.add(value);
+      const transitions = TRANSITIONS.map(([name]) => name).filter((name) => next.has(name));
+      if (!transitions.length) return;
+      save({ transitions }).catch(() => render());
     });
     transitionEl.appendChild(button);
   }
@@ -153,6 +168,25 @@ function render() {
       save({ transitionMs: value }).catch(() => render());
     });
     transitionSpeedEl.appendChild(button);
+  }
+
+  const showConfetti = selected.includes("confetti");
+  if (confettiSizeLabel) confettiSizeLabel.hidden = !showConfetti;
+  if (confettiSizeEl) {
+    confettiSizeEl.hidden = !showConfetti;
+    confettiSizeEl.innerHTML = "";
+    const size = CONFETTI_SIZES.some(([value]) => value === settings.confettiSize) ? settings.confettiSize : "medium";
+    for (const [value, label] of CONFETTI_SIZES) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "pill";
+      button.textContent = label;
+      if (value === size) button.classList.add("selected");
+      button.addEventListener("click", () => {
+        save({ confettiSize: value }).catch(() => render());
+      });
+      confettiSizeEl.appendChild(button);
+    }
   }
 
   renderRoles();
@@ -321,36 +355,76 @@ function previewStar(scale) {
   return `polygon(${points.join(",")})`;
 }
 
-function previewConfetti(layer, ms) {
-  const burst = document.createElement("div");
-  burst.className = "confetti";
-  const colors = ["#fff4c2", "#ffffff", "#f3b6c8", "#b9dcff", "#c6f0cf", "#f6c27a"];
-  for (let i = 0; i < 28; i += 1) {
-    const bit = document.createElement("span");
-    bit.className = i % 5 === 0 ? "star" : i % 2 === 0 ? "dot" : "rect";
-    bit.style.left = `${Math.random() * 100}%`;
-    bit.style.top = `${Math.random() * 100}%`;
-    bit.style.background = colors[i % colors.length];
-    bit.style.setProperty("--dx", `${(Math.random() - 0.5) * 70}%`);
-    bit.style.setProperty("--dy", `${(Math.random() - 0.65) * 80}%`);
-    bit.style.setProperty("--rot", `${Math.random() * 540 - 180}deg`);
-    bit.style.animationDuration = `${ms}ms`;
-    burst.append(bit);
-  }
-  layer.append(burst);
+function selectedTransitions(settings) {
+  const raw = Array.isArray(settings?.transitions) && settings.transitions.length
+    ? settings.transitions
+    : [settings?.transition];
+  const picked = raw
+    .map((name) => (name === "sparkle" ? "confetti" : name))
+    .filter((name) => TRANSITIONS.some(([value]) => value === name));
+  return picked.length ? picked : ["fade"];
 }
 
-function playPreview(outgoing, incoming, name, ms) {
+function previewShatter(layer, ms, sizeName) {
+  const bounds = layer.getBoundingClientRect();
+  const width = Math.max(1, bounds.width);
+  const height = Math.max(1, bounds.height);
+  const count = sizeName === "small" ? 180 : sizeName === "large" ? 28 : 72;
+  const cols = Math.max(4, Math.round(Math.sqrt(count * (width / height))));
+  const rows = Math.max(3, Math.round(count / cols));
+  const tileW = width / cols;
+  const tileH = height / rows;
+  const burst = document.createElement("div");
+  burst.className = "shatter";
+  const painted = getComputedStyle(layer);
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const x = col * tileW;
+      const y = row * tileH;
+      const tile = document.createElement("span");
+      tile.className = "shard";
+      tile.style.left = `${x}px`;
+      tile.style.top = `${y}px`;
+      tile.style.width = `${Math.ceil(tileW)}px`;
+      tile.style.height = `${Math.ceil(tileH)}px`;
+      if (painted.backgroundImage && painted.backgroundImage !== "none") {
+        tile.style.backgroundImage = painted.backgroundImage;
+        tile.style.backgroundSize = `${width}px ${height}px`;
+        tile.style.backgroundPosition = `${-x}px ${-y}px`;
+        tile.style.backgroundRepeat = "no-repeat";
+      }
+      tile.style.setProperty("--dx", `${(Math.random() - 0.5) * width * 0.55}px`);
+      tile.style.setProperty("--dy", `${height * (0.12 + Math.random() * 0.55)}px`);
+      tile.style.setProperty("--rot", `${(Math.random() - 0.5) * 360}deg`);
+      tile.style.animationDuration = `${ms}ms`;
+      tile.style.animationDelay = `${Math.random() * Math.min(90, ms * 0.12)}ms`;
+      burst.append(tile);
+    }
+  }
+  return burst;
+}
+
+function playPreview(outgoing, incoming, name, ms, sizeName) {
   incoming.style.transition = "none";
   outgoing.style.transition = "none";
   outgoing.style.transform = "";
   outgoing.style.clipPath = "";
+  outgoing.style.background = "";
   outgoing.classList.add("on");
-  outgoing.querySelector(".confetti")?.remove();
+  outgoing.querySelector(".shatter")?.remove();
   incoming.style.transform = "";
   incoming.style.clipPath = "";
+  incoming.style.background = "";
   incoming.classList.remove("on");
-  incoming.querySelector(".confetti")?.remove();
+  incoming.querySelector(".shatter")?.remove();
+  if (name === "confetti") {
+    incoming.classList.add("on");
+    const burst = previewShatter(outgoing, ms, sizeName);
+    outgoing.style.background = "transparent";
+    outgoing.append(burst);
+    incoming.parentElement.insertBefore(incoming, outgoing);
+    return;
+  }
   if (name === "star") {
     incoming.style.clipPath = previewStar(0);
     incoming.classList.add("on");
@@ -377,7 +451,6 @@ function playPreview(outgoing, incoming, name, ms) {
   void incoming.offsetWidth;
   incoming.classList.add("on");
   outgoing.classList.remove("on");
-  if (name === "sparkle") previewConfetti(incoming, ms);
 }
 
 let previewTimer = null;
@@ -390,9 +463,10 @@ function schedulePreview() {
   const stage = document.getElementById("transition-preview");
   if (!stage) return;
   const settings = state?.settings || {};
-  const name = TRANSITIONS.some(([value]) => value === settings.transition) ? settings.transition : "fade";
+  const choices = selectedTransitions(settings);
   const ms = SPEEDS.some(([value]) => value === settings.transitionMs) ? settings.transitionMs : 1000;
-  const key = `${name}:${ms}`;
+  const size = CONFETTI_SIZES.some(([value]) => value === settings.confettiSize) ? settings.confettiSize : "medium";
+  const key = `${choices.join(",")}:${ms}:${size}`;
   if (key === previewKey && previewTimer) return;
   previewKey = key;
   clearTimeout(previewTimer);
@@ -401,7 +475,8 @@ function schedulePreview() {
     previewBack = stage.children[1];
   }
   const step = () => {
-    if (previewSeen) playPreview(previewFront, previewBack, name, ms);
+    const name = choices[Math.floor(Math.random() * choices.length)];
+    if (previewSeen) playPreview(previewFront, previewBack, name, ms, size);
     else previewBack.classList.add("on");
     [previewFront, previewBack] = [previewBack, previewFront];
     previewSeen = true;

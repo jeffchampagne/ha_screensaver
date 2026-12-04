@@ -66,19 +66,33 @@ test("layout is stored with the other settings and survives a new process", () =
 test("photo transitions are saved with the slideshow settings", () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fx-")), "settings.json");
   const first = createSettings(file);
+  assert.deepEqual(first.get("shared").transitions, ["fade"]);
   assert.equal(first.get("shared").transition, "fade");
   assert.equal(first.get("shared").transitionMs, 1000);
+  assert.equal(first.get("shared").confettiSize, "medium");
   first.set("shared", { transition: "star", transitionMs: 1800 });
   assert.throws(() => first.set("shared", { transition: "spin" }), /transition/);
   assert.throws(() => first.set("shared", { transitionMs: 50 }), /transition/);
+  assert.throws(() => first.set("shared", { transitions: [] }), /transition/);
+  assert.throws(() => first.set("shared", { confettiSize: "huge" }), /transition/);
 
   const saved = createSettings(file).get("shared");
   assert.equal(saved.transition, "star");
+  assert.deepEqual(saved.transitions, ["star"]);
   assert.equal(saved.transitionMs, 1800);
   assert.equal(saved.intervalSec, 15);
+  first.set("shared", { transitions: ["fade", "confetti", "fade"], confettiSize: "large" });
+  const mix = createSettings(file).get("shared");
+  assert.deepEqual(mix.transitions, ["fade", "confetti"]);
+  assert.equal(mix.transition, "fade");
+  assert.equal(mix.confettiSize, "large");
   first.set("kitchen", { transition: "slide-left" });
   assert.equal(createSettings(file).get("kitchen").transition, "slide-left");
-  assert.equal(createSettings(file).get("shared").transition, "star");
+  assert.deepEqual(createSettings(file).get("shared").transitions, ["fade", "confetti"]);
+
+  const legacy = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fx-old-")), "settings.json");
+  fs.writeFileSync(legacy, JSON.stringify({ shared: { transition: "sparkle" } }));
+  assert.deepEqual(createSettings(legacy).get("shared").transitions, ["confetti"]);
 });
 
 test("entity roles are saved with the server settings and moon starts blank", () => {
