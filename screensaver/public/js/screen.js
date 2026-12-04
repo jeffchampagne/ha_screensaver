@@ -1,5 +1,5 @@
 import { climateIcon, moonIcon, weatherIcon } from "./icons.js";
-import { fitClockSize, fitFontSize, PERIOD_SCALE, TEXT_LINE } from "./fit.js";
+import { alignInk, baselineOffset, fitClockSize, fitFontSize, PERIOD_SCALE, TEXT_LINE } from "./fit.js";
 import { activeLocks, applyLock, captureClockDate, lockGap, lockJoin, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock, snapMove, snapResize } from "./locks.js";
 
 const params = new URLSearchParams(location.search);
@@ -208,6 +208,7 @@ function fitClock(widget, element) {
     period.hidden = saved.hidden;
   }
   type.style.fontSize = size ? `${size}px` : "";
+  placeInk(widget, element, hm, type);
 }
 
 function fitLine(widget, element) {
@@ -223,9 +224,57 @@ function fitLine(widget, element) {
   node.style.width = "";
   node.style.maxWidth = "";
   node.style.fontSize = size ? `${size}px` : "";
-  if (element.type !== "indoor" || !size) return;
-  const chip = widget.querySelector(".climate-chip");
-  if (chip) chip.style.fontSize = `${(size * 0.42).toFixed(2)}px`;
+  if (element.type === "indoor" && size) {
+    const chip = widget.querySelector(".climate-chip");
+    if (chip) chip.style.fontSize = `${(size * 0.42).toFixed(2)}px`;
+  }
+  const mover = element.type === "indoor" ? widget.querySelector(".indoor-stack") : node;
+  placeInk(widget, element, node, mover || node);
+}
+
+function textInk(node) {
+  const style = getComputedStyle(node);
+  const fontSize = parseFloat(style.fontSize);
+  let lineHeight = parseFloat(style.lineHeight);
+  if (!(lineHeight > 0) && node.parentElement) lineHeight = parseFloat(getComputedStyle(node.parentElement).lineHeight);
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx || !(fontSize > 0) || !(lineHeight > 0)) return null;
+  ctx.font = style.font;
+  const metrics = ctx.measureText(node.textContent || "");
+  const ascent = metrics.actualBoundingBoxAscent;
+  const descent = metrics.actualBoundingBoxDescent;
+  if (!(ascent > 0)) return null;
+  const baseline = baselineOffset(fontSize, lineHeight);
+  const left = Number.isFinite(metrics.actualBoundingBoxLeft) ? -metrics.actualBoundingBoxLeft : 0;
+  const right = Number.isFinite(metrics.actualBoundingBoxRight) ? metrics.actualBoundingBoxRight : node.getBoundingClientRect().width;
+  return {
+    top: baseline - ascent,
+    left,
+    width: Math.max(1, right - left),
+    height: ascent + (Number.isFinite(descent) ? descent : 0),
+  };
+}
+
+function placeInk(widget, element, textNode, mover) {
+  if (!textNode || !mover) return;
+  mover.style.transform = "none";
+  const ink = textInk(textNode);
+  const boxW = widget.clientWidth;
+  const boxH = widget.clientHeight;
+  if (!ink || boxW < 2 || boxH < 2) return;
+  const moverRect = mover.getBoundingClientRect();
+  const textRect = textNode.getBoundingClientRect();
+  const local = {
+    top: textRect.top - moverRect.top + ink.top,
+    left: textRect.left - moverRect.left + ink.left,
+    width: ink.width,
+    height: ink.height,
+  };
+  const alignX = element.alignX || "left";
+  const alignY = element.alignY || (element.type === "weather" ? "bottom" : "top");
+  const shift = alignInk(boxW, boxH, local, alignX, alignY);
+  mover.style.transform = `translate(${shift.x}px, ${shift.y}px)`;
 }
 
 function fillText(widget, element) {

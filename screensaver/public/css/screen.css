@@ -689,6 +689,7 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
 .widget[data-type="photos"] { z-index: 1; }
 
 .widget-body {
+  position: relative;
   height: 100%;
   width: 100%;
   display: flex;
@@ -706,6 +707,9 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
 .widget .time,
 .widget .date,
 .widget .indoor-stack {
+  position: absolute;
+  top: 0;
+  left: 0;
   width: max-content;
   max-width: none;
   flex: none;

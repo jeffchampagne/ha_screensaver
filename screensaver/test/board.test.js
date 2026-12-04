@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { defaultLayout, normalizeLayout } from "../src/board.js";
-import { fitClockSize, fitFontSize, PERIOD_SCALE, TEXT_LINE } from "../public/js/fit.js";
+import { alignInk, baselineOffset, fitClockSize, fitFontSize, PERIOD_SCALE, TEXT_LINE } from "../public/js/fit.js";
 import { activeLocks, applyLock, lockJoin, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock, snapMove, snapResize } from "../public/js/locks.js";
 import { createSettings } from "../src/settings.js";
 
@@ -233,6 +233,22 @@ test("the clock font grows until the time block fills its box", () => {
   assert.ok(Math.abs(84 * (wide / 100) - 118.8) < 0.02);
   assert.equal(fitFontSize(200, 400, 280, 84, 100), 71.43);
   assert.equal(fitFontSize(0, 100, 280, 84, 100), null);
+});
+
+test("top alignment puts clock digits and indoor digits on the same text top", () => {
+  const clockTop = baselineOffset(100, 84) - 72;
+  const indoorTop = baselineOffset(100, 132) - 73;
+  assert.ok(Math.abs(baselineOffset(100, 132) - 104.84) < 0.05);
+  assert.ok(Math.abs(baselineOffset(100, 84) - 80.84) < 0.05);
+  const clock = alignInk(500, 84, { top: clockTop, left: 0, width: 240, height: 73 }, "left", "top");
+  const indoor = alignInk(280, 160, { top: indoorTop, left: 3, width: 140, height: 74 }, "right", "top");
+  assert.ok(Math.abs(clock.y + clockTop) < 0.02);
+  assert.ok(Math.abs(indoor.y + indoorTop) < 0.02);
+  const middle = alignInk(280, 160, { top: indoorTop, left: 3, width: 140, height: 74 }, "center", "middle");
+  assert.ok(Math.abs(middle.y + indoorTop + 37 - 80) < 0.02);
+  const bottom = alignInk(280, 160, { top: indoorTop, left: 0, width: 140, height: 74 }, "left", "bottom");
+  assert.ok(Math.abs(bottom.y + indoorTop + 74 - 160) < 0.02);
+  assert.equal(indoor.x, Math.round((280 - 140 - 3) * 100) / 100);
 });
 
 test("the date line box is tall enough for descenders", () => {

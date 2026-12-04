@@ -1,5 +1,5 @@
 name: Screensaver
-version: "0.1.15"
+version: "0.1.16"
 slug: screensaver
 description: Tablet screensaver with Immich photos and Home Assistant weather
 arch:
