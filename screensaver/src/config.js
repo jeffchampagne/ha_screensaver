@@ -31,11 +31,19 @@ export function applyAddonOptions(config, options) {
 }
 
 function readJson(file) {
+  let raw;
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    raw = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error && error.code !== "ENOENT") console.error("Add-on options could not be read");
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     return parsed;
   } catch {
+    console.error("Add-on options could not be read");
     return null;
   }
 }

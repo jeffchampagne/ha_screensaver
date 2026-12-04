@@ -3,8 +3,12 @@ import path from "node:path";
 import { normalizeLayout } from "./board.js";
 
 export const INTERVALS = [10, 15, 30, 60, 300];
+export const TRANSITIONS = ["slide-left", "slide-right", "slide-up", "slide-down", "fade", "star", "sparkle"];
+export const TRANSITION_SPEEDS = [400, 1000, 1800, 3000];
 
 const INTERVAL_SET = new Set(INTERVALS);
+const TRANSITION_SET = new Set(TRANSITIONS);
+const SPEED_SET = new Set(TRANSITION_SPEEDS);
 const ROLES_KEY = "$roles";
 const ROLE_KEYS = ["indoorTemperature", "weather", "sun", "moon"];
 
@@ -55,6 +59,8 @@ export function createSettings(file) {
       albumId: typeof row.albumId === "string" && row.albumId ? row.albumId : null,
       intervalSec,
       forecast: normalizeForecast(row.forecast),
+      transition: TRANSITION_SET.has(row.transition) ? row.transition : "fade",
+      transitionMs: SPEED_SET.has(row.transitionMs) ? row.transitionMs : 1000,
       layout: normalizeLayout(row.layout),
     };
   }
@@ -75,6 +81,15 @@ export function createSettings(file) {
     if (Object.prototype.hasOwnProperty.call(patch, "forecast")) {
       next.forecast = normalizeForecast(patch.forecast);
     }
+    if (Object.prototype.hasOwnProperty.call(patch, "transition")) {
+      if (!TRANSITION_SET.has(patch.transition)) throw new Error("transition");
+      next.transition = patch.transition;
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, "transitionMs")) {
+      const speed = Number(patch.transitionMs);
+      if (!SPEED_SET.has(speed)) throw new Error("transition");
+      next.transitionMs = speed;
+    }
     if (Object.prototype.hasOwnProperty.call(patch, "layout")) {
       const layout = normalizeLayout(patch.layout);
       if (!layout) throw new Error("layout");
@@ -84,6 +99,8 @@ export function createSettings(file) {
       albumId: next.albumId,
       intervalSec: next.intervalSec,
       forecast: next.forecast,
+      transition: next.transition,
+      transitionMs: next.transitionMs,
     };
     if (next.layout) stored.layout = next.layout;
     saved[profile] = stored;

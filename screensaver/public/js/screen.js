@@ -666,6 +666,109 @@ function coverParam(element) {
   return `&cover=${encodeURIComponent(text)}`;
 }
 
+const SLIDES = {
+  "slide-left": { enter: "translateX(100%)", exit: "translateX(-100%)" },
+  "slide-right": { enter: "translateX(-100%)", exit: "translateX(100%)" },
+  "slide-up": { enter: "translateY(100%)", exit: "translateY(-100%)" },
+  "slide-down": { enter: "translateY(-100%)", exit: "translateY(100%)" },
+};
+
+function starPolygon(scale) {
+  const points = [];
+  for (let i = 0; i < 10; i += 1) {
+    const radius = (i % 2 === 0 ? 78 : 32) * scale;
+    const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+    points.push(`${(50 + radius * Math.cos(angle)).toFixed(2)}% ${(50 + radius * Math.sin(angle)).toFixed(2)}%`);
+  }
+  return `polygon(${points.join(",")})`;
+}
+
+function effectNow() {
+  const name = state?.settings?.transition;
+  const ms = Number(state?.settings?.transitionMs);
+  return {
+    name: Object.hasOwn(SLIDES, name) || name === "fade" || name === "star" || name === "sparkle" ? name : "fade",
+    ms: [400, 1000, 1800, 3000].includes(ms) ? ms : 1000,
+  };
+}
+
+function resetLayer(layer) {
+  delete layer.dataset.fx;
+  layer.style.transition = "";
+  layer.style.transform = "";
+  layer.style.clipPath = "";
+  layer.querySelector(".confetti")?.remove();
+}
+
+function addConfetti(layer, ms) {
+  const burst = document.createElement("div");
+  burst.className = "confetti";
+  const colors = ["#fff4c2", "#ffffff", "#f3b6c8", "#b9dcff", "#c6f0cf", "#f6c27a"];
+  for (let i = 0; i < 42; i += 1) {
+    const bit = document.createElement("span");
+    bit.className = i % 5 === 0 ? "star" : i % 2 === 0 ? "dot" : "rect";
+    bit.style.left = `${Math.random() * 100}%`;
+    bit.style.top = `${Math.random() * 100}%`;
+    bit.style.background = colors[i % colors.length];
+    bit.style.setProperty("--dx", `${(Math.random() - 0.5) * 70}%`);
+    bit.style.setProperty("--dy", `${(Math.random() - 0.65) * 80}%`);
+    bit.style.setProperty("--rot", `${Math.random() * 540 - 180}deg`);
+    bit.style.animationDuration = `${ms}ms`;
+    burst.append(bit);
+  }
+  layer.append(burst);
+}
+
+let effectSerial = 0;
+
+function beginEffect(outgoing, incoming, fx) {
+  const token = String(++effectSerial);
+  incoming.dataset.fx = token;
+  const ms = fx.ms;
+  setTimeout(() => {
+    if (incoming.dataset.fx !== token) return;
+    incoming.style.transition = "none";
+    incoming.style.transform = "";
+    incoming.style.clipPath = "";
+    incoming.querySelector(".confetti")?.remove();
+  }, ms + 80);
+
+  incoming.style.transition = "none";
+  outgoing.style.transition = "none";
+  if (fx.name === "star") {
+    incoming.style.clipPath = starPolygon(0);
+    incoming.classList.add("on");
+  } else if (SLIDES[fx.name]) {
+    incoming.style.transform = SLIDES[fx.name].enter;
+    incoming.classList.add("on");
+  }
+
+  const field = incoming.parentElement;
+  const veil = field?.querySelector(".veil");
+  if (veil) field.insertBefore(incoming, veil);
+  void incoming.offsetWidth;
+
+  if (fx.name === "star") {
+    incoming.style.transition = `clip-path ${ms}ms ease-out`;
+    incoming.style.clipPath = starPolygon(3);
+    return;
+  }
+  if (SLIDES[fx.name]) {
+    incoming.style.transition = `transform ${ms}ms ease`;
+    outgoing.style.transition = `transform ${ms}ms ease`;
+    incoming.style.transform = "translate(0, 0)";
+    outgoing.style.transform = SLIDES[fx.name].exit;
+    return;
+  }
+
+  incoming.style.transition = `opacity ${ms}ms ease`;
+  outgoing.style.transition = `opacity ${ms}ms ease`;
+  void incoming.offsetWidth;
+  incoming.classList.add("on");
+  outgoing.classList.remove("on");
+  if (fx.name === "sparkle") addConfetti(incoming, ms);
+}
+
 function createField(element, index) {
   const widget = board.querySelector(`[data-id="${CSS.escape(element.id)}"]`);
   const layers = [...widget.querySelectorAll(".layer")];
@@ -730,10 +833,14 @@ function createField(element, index) {
       back.replaceChildren();
       return false;
     }
-    if (animate && seen) back.classList.add("fade");
-    else back.classList.remove("fade");
-    back.classList.add("on");
-    front.classList.remove("on");
+    resetLayer(back);
+    back.classList.remove("on");
+    if (animate && seen) beginEffect(front, back, effectNow());
+    else {
+      back.classList.add("on");
+      front.classList.remove("on");
+      resetLayer(front);
+    }
     [front, back] = [back, front];
     seen = true;
     return true;

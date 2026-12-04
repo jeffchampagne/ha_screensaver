@@ -63,6 +63,24 @@ test("layout is stored with the other settings and survives a new process", () =
   assert.equal(kept.layout.portrait.find((element) => element.id === "clock").x, 0.2);
 });
 
+test("photo transitions are saved with the slideshow settings", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fx-")), "settings.json");
+  const first = createSettings(file);
+  assert.equal(first.get("shared").transition, "fade");
+  assert.equal(first.get("shared").transitionMs, 1000);
+  first.set("shared", { transition: "star", transitionMs: 1800 });
+  assert.throws(() => first.set("shared", { transition: "spin" }), /transition/);
+  assert.throws(() => first.set("shared", { transitionMs: 50 }), /transition/);
+
+  const saved = createSettings(file).get("shared");
+  assert.equal(saved.transition, "star");
+  assert.equal(saved.transitionMs, 1800);
+  assert.equal(saved.intervalSec, 15);
+  first.set("kitchen", { transition: "slide-left" });
+  assert.equal(createSettings(file).get("kitchen").transition, "slide-left");
+  assert.equal(createSettings(file).get("shared").transition, "star");
+});
+
 test("entity roles are saved with the server settings and moon starts blank", () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "roles-")), "settings.json");
   const first = createSettings(file);

@@ -1,13 +1,26 @@
 #!/bin/sh
-# Home Assistant mounts /data as root. Hand the app files to the node user, then start.
+# Supervisor writes /data/options.json as root mode 0600 on every start.
+# The server runs as node, so copy the file into a directory only node can
+# enter, then drop privileges. The copy is mode 0600, not world-readable.
 set -eu
 cd /app
 mkdir -p /app/data
+
 if [ "$(id -u)" = "0" ]; then
   chown -R node:node /app/data
   if [ -d /data ]; then
     chown node:node /data
   fi
-  exec su -s /bin/sh node -c 'cd /app && exec node src/server.js'
+  cmd='cd /app && exec node src/server.js'
+  if [ -f /data/options.json ]; then
+    dir=/tmp/screensaver-options
+    rm -rf "$dir"
+    mkdir -m 700 "$dir"
+    cp /data/options.json "$dir/options.json"
+    chmod 600 "$dir/options.json"
+    chown -R node:node "$dir"
+    cmd='cd /app && ADDON_OPTIONS=/tmp/screensaver-options/options.json exec node src/server.js'
+  fi
+  exec su -s /bin/sh node -c "$cmd"
 fi
 exec node src/server.js

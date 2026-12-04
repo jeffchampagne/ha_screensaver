@@ -5,6 +5,8 @@ const query = tablet ? `?tablet=${encodeURIComponent(tablet)}` : "";
 const albumsEl = document.getElementById("albums");
 const albumHelp = document.getElementById("album-help");
 const timingEl = document.getElementById("timing");
+const transitionEl = document.getElementById("transition");
+const transitionSpeedEl = document.getElementById("transition-speed");
 const forecastEl = document.getElementById("forecast");
 const rolesEl = document.getElementById("roles");
 const rolesHelp = document.getElementById("roles-help");
@@ -29,6 +31,23 @@ const FORECASTS = [
   ["match", "Match screens"],
   [4, "4"],
   [5, "5"],
+];
+
+const TRANSITIONS = [
+  ["slide-left", "Slide left"],
+  ["slide-right", "Slide right"],
+  ["slide-up", "Slide up"],
+  ["slide-down", "Slide down"],
+  ["fade", "Fade"],
+  ["star", "Star wipe"],
+  ["sparkle", "Sparkles"],
+];
+
+const SPEEDS = [
+  [400, "0.4s"],
+  [1000, "1s"],
+  [1800, "1.8s"],
+  [3000, "3s"],
 ];
 
 const ROLE_FIELDS = [
@@ -98,6 +117,33 @@ function render() {
       save({ intervalSec: value }).catch(() => render());
     });
     timingEl.appendChild(button);
+  }
+
+  transitionEl.innerHTML = "";
+  for (const [value, label] of TRANSITIONS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pill";
+    button.textContent = label;
+    if (value === (settings.transition || "fade")) button.classList.add("selected");
+    button.addEventListener("click", () => {
+      save({ transition: value }).catch(() => render());
+    });
+    transitionEl.appendChild(button);
+  }
+
+  transitionSpeedEl.innerHTML = "";
+  const speed = settings.transitionMs || 1000;
+  for (const [value, label] of SPEEDS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pill";
+    button.textContent = label;
+    if (value === speed) button.classList.add("selected");
+    button.addEventListener("click", () => {
+      save({ transitionMs: value }).catch(() => render());
+    });
+    transitionSpeedEl.appendChild(button);
   }
 
   renderRoles();

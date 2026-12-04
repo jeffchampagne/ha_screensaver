@@ -55,7 +55,34 @@ body {
 }
 
 .layer.on { opacity: 1; }
-.layer.fade { transition: opacity 1s ease; }
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.confetti span {
+  position: absolute;
+  opacity: 0;
+  animation-name: confetti-pop;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+.confetti span.rect { width: 8px; height: 12px; }
+.confetti span.dot { width: 7px; height: 7px; border-radius: 50%; }
+.confetti span.star {
+  width: 12px;
+  height: 12px;
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+
+@keyframes confetti-pop {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.7); }
+}
 
 .cell {
   position: absolute;
@@ -484,6 +511,7 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
 .photo-field {
   position: absolute;
   inset: 0;
+  overflow: hidden;
 }
 
 .photo-field.no-scrim .veil,
