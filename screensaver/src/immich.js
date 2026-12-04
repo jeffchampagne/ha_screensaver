@@ -1,3 +1,4 @@
+import { Resolver } from "node:dns/promises";
 import fs from "node:fs";
 import path from "node:path";
 import { DEMO_ALBUM, DEMO_PHOTOS } from "./demo.js";
@@ -10,6 +11,33 @@ const HTTP_NAMES = {
   408: "timeout",
   429: "too-many",
 };
+
+export function isEnotfound(error) {
+  return error?.code === "ENOTFOUND" || error?.cause?.code === "ENOTFOUND";
+}
+
+export function urlForAddress(url, address) {
+  const next = new URL(url);
+  next.hostname = address;
+  return next.toString();
+}
+
+export async function magicDnsAddress(hostname) {
+  const resolvers = ["100.100.100.100", "[fd7a:115c:a1e0::53]"];
+  for (const server of resolvers) {
+    const resolver = new Resolver();
+    resolver.setServers([server]);
+    try {
+      const addresses = server.startsWith("[")
+        ? await resolver.resolve6(hostname)
+        : await resolver.resolve4(hostname);
+      if (addresses[0]) return addresses[0];
+    } catch {
+      // This resolver is not on the tailnet, or it has no record.
+    }
+  }
+  return null;
+}
 
 export function immichFailure(url, error) {
   let host = "unknown";
@@ -82,14 +110,21 @@ export function createImmich(config) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20000);
     const target = `${config.immichUrl}${urlPath}`;
+    const headers = {
+      "x-api-key": config.immichApiKey,
+      Accept: accept || "application/json",
+    };
     try {
-      const response = await fetch(target, {
-        signal: controller.signal,
-        headers: {
-          "x-api-key": config.immichApiKey,
-          Accept: accept || "application/json",
-        },
-      });
+      let response;
+      try {
+        response = await fetch(target, { signal: controller.signal, headers });
+      } catch (error) {
+        if (!isEnotfound(error)) throw error;
+        const hostname = new URL(config.immichUrl).hostname;
+        const address = hostname ? await magicDnsAddress(hostname) : null;
+        if (!address) throw error;
+        response = await fetch(urlForAddress(target, address), { signal: controller.signal, headers });
+      }
       if (!response.ok) {
         const error = new Error(`status ${response.status}`);
         error.status = response.status;

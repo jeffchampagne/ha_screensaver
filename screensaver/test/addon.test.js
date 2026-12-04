@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { applyAddonOptions, loadConfig } from "../src/config.js";
-import { immichFailure } from "../src/immich.js";
+import { immichFailure, isEnotfound, urlForAddress } from "../src/immich.js";
 import { chooseSunset, roleChoices } from "../src/ha.js";
 
 const EVENING = new Date("2026-12-03T23:30:00Z");
@@ -126,4 +126,15 @@ test("an Immich failure log keeps the host, status, and error name", () => {
   const line = immichFailure("http://immich.example:2283/api/albums?key=secret", denied);
   assert.equal(line, "Immich request failed host=immich.example status=401 error=unauthorized");
   assert.equal(line.includes("secret"), false);
+});
+
+test("an unknown Immich host can be fetched by a MagicDNS address", () => {
+  const missing = new Error("getaddrinfo");
+  missing.cause = { code: "ENOTFOUND" };
+  assert.equal(isEnotfound(missing), true);
+  assert.equal(isEnotfound(new Error("status 401")), false);
+  assert.equal(
+    urlForAddress("http://immich.example:2283/api/albums", "100.75.82.44"),
+    "http://100.75.82.44:2283/api/albums",
+  );
 });
