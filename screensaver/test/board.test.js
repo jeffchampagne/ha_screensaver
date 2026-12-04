@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { defaultLayout, normalizeLayout } from "../src/board.js";
-import { fitFontSize, PERIOD_SCALE } from "../public/js/fit.js";
+import { fitFontSize, PERIOD_SCALE, TEXT_LINE } from "../public/js/fit.js";
 import { activeLocks, applyLock, lockOrder, nearestEdge, repairLock } from "../public/js/locks.js";
 import { createSettings } from "../src/settings.js";
 
@@ -107,6 +107,16 @@ test("the clock font grows until the time block fills its box", () => {
   assert.ok(Math.abs(84 * (wide / 100) - 118.8) < 0.02);
   assert.equal(fitFontSize(200, 400, 280, 84, 100), 71.43);
   assert.equal(fitFontSize(0, 100, 280, 84, 100), null);
+});
+
+test("the date line box is tall enough for descenders", () => {
+  assert.ok(TEXT_LINE >= (2146 + 555) / 2048);
+  const clipped = fitFontSize(640, 54, 420, 90, 100);
+  const full = fitFontSize(640, 54, 420, TEXT_LINE * 100, 100);
+  assert.equal(full, 40.91);
+  assert.ok(full < clipped);
+  const css = fs.readFileSync(new URL("../public/css/screen.css", import.meta.url), "utf8");
+  assert.match(css, /\.widget \.date,\s*\.widget \.indoor\s*\{[^}]*line-height:\s*1\.32/);
 });
 
 test("a date line and an indoor line fill their boxes the same way the clock does", () => {

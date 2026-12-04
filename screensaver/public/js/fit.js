@@ -1,6 +1,10 @@
 // AM and PM are half the digit size. The digits stay at the full clock size.
 export const PERIOD_SCALE = 0.5;
 
+// Roboto Light draws from ascender 2146 to descender -555 on a 2048 em.
+// A shorter line box cuts the tail of y, g, and p.
+export const TEXT_LINE = 1.32;
+
 // The clock font is chosen so the time block fills the box from the editor.
 // A fixed stage-width size leaves the time small inside a wide landscape box.
 

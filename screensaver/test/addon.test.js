@@ -6,7 +6,7 @@ import test from "node:test";
 import { applyAddonOptions, loadConfig } from "../src/config.js";
 import { assetsFromSearch, immichFailure, isEnotfound, photoFromAsset, urlForAddress } from "../src/immich.js";
 import { chooseSunset, climateActivity, haFailure, roleChoices } from "../src/ha.js";
-import { iconKey } from "../public/js/icons.js";
+import { iconKey, moonIcon, moonPhaseKey, weatherIcon } from "../public/js/icons.js";
 
 const EVENING = new Date("2026-12-03T23:30:00Z");
 const TODAY_SETTING = "2026-12-03T21:29:00Z";
@@ -72,6 +72,48 @@ test("a high rain chance replaces a cloudy icon, and only heating or cooling sho
   assert.equal(iconKey("rainy", 10), "rainy");
   assert.equal(iconKey("snowy", 90), "snowy");
   assert.equal(iconKey("partlycloudy", 59), "partlycloudy");
+  const rain = weatherIcon("cloudy", 75);
+  const storm = weatherIcon("cloudy", 80);
+  const wind = weatherIcon("windy");
+  const cloud = weatherIcon("cloudy");
+  assert.match(rain, /weather-rain/);
+  assert.match(rain, /class="rain-drop"/);
+  assert.match(rain, /fill="#fff"/);
+  assert.match(storm, /weather-storm/);
+  assert.match(storm, /class="bolt"/);
+  assert.equal(storm.includes("rain-drop"), false);
+  assert.match(wind, /weather-wind/);
+  assert.match(wind, /class="gust"/);
+  assert.equal(cloud.includes("weather-rain"), false);
+  assert.equal(cloud.includes("weather-storm"), false);
+  assert.equal(cloud.includes("weather-wind"), false);
+  assert.match(cloud, /fill="#fff"/);
+  const phases = [
+    "New moon",
+    "Waxing crescent",
+    "First quarter",
+    "Waxing gibbous",
+    "Full moon",
+    "Waning gibbous",
+    "Last quarter",
+    "Waning crescent",
+  ];
+  const drawn = phases.map((phase) => moonIcon(phase));
+  assert.equal(new Set(drawn).size, phases.length);
+  assert.deepEqual(phases.map((phase) => moonPhaseKey(phase)), [
+    "new",
+    "waxing-crescent",
+    "first-quarter",
+    "waxing-gibbous",
+    "full",
+    "waning-gibbous",
+    "last-quarter",
+    "waning-crescent",
+  ]);
+  assert.equal(moonPhaseKey("third_quarter"), "last-quarter");
+  for (const icon of drawn) assert.match(icon, /#fff/);
+  assert.match(moonIcon("New moon"), /stroke="#fff"/);
+  assert.match(moonIcon("Full moon"), /fill="#fff"/);
   assert.equal(climateActivity("heating"), "heating");
   assert.equal(climateActivity("preheating"), "heating");
   assert.equal(climateActivity("cooling"), "cooling");

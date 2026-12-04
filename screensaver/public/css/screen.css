@@ -289,6 +289,59 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
   display: block;
   width: var(--day-icon);
   height: var(--day-icon);
+  overflow: visible;
+}
+
+.rain-drop,
+.gust,
+.bolt,
+.weather-wind .cloud {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.rain-drop { animation: rain-fall 1.05s linear infinite; }
+.rain-drop:nth-child(2) { animation-delay: 0.28s; }
+.rain-drop:nth-child(3) { animation-delay: 0.55s; }
+
+.bolt { animation: bolt-flicker 2.8s ease-in-out infinite; }
+
+.gust { animation: gust-slide 1.5s linear infinite; }
+.gust:nth-child(2) { animation-delay: 0.35s; }
+.gust:nth-child(3) { animation-delay: 0.7s; }
+
+.weather-wind .cloud { animation: cloud-drift 3.2s ease-in-out infinite; }
+
+@keyframes rain-fall {
+  0% { transform: translateY(-2px); opacity: 0.15; }
+  30% { opacity: 1; }
+  100% { transform: translateY(6px); opacity: 0.05; }
+}
+
+@keyframes bolt-flicker {
+  0%, 68%, 100% { opacity: 1; }
+  70% { opacity: 0.08; }
+  73% { opacity: 1; }
+  76% { opacity: 0.25; }
+  80% { opacity: 1; }
+}
+
+@keyframes gust-slide {
+  0% { transform: translateX(-5px); opacity: 0; }
+  35% { opacity: 1; }
+  100% { transform: translateX(8px); opacity: 0; }
+}
+
+@keyframes cloud-drift {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rain-drop,
+  .bolt,
+  .gust,
+  .weather-wind .cloud { animation: none; }
 }
 
 .now-icon svg { width: calc(var(--now) * 0.72); height: calc(var(--now) * 0.5); }
@@ -350,6 +403,19 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
   display: block;
   font-size: var(--fact);
   font-weight: 400;
+}
+
+.fact .v.with-moon {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.moon-icon svg {
+  width: 1.15em;
+  height: 1.15em;
+  display: block;
+  flex: none;
 }
 
 .message {
@@ -643,7 +709,7 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
   max-width: none;
   margin: 0;
   white-space: nowrap;
-  line-height: 0.9;
+  line-height: 1.32;
 }
 
 .widget .indoor-stack {

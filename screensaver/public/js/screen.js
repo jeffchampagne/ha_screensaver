@@ -1,5 +1,5 @@
-import { climateIcon, weatherIcon } from "./icons.js";
-import { fitFontSize, PERIOD_SCALE } from "./fit.js";
+import { climateIcon, moonIcon, weatherIcon } from "./icons.js";
+import { fitFontSize, PERIOD_SCALE, TEXT_LINE } from "./fit.js";
 import { activeLocks, applyLock, lockGap, lockOrder, nearestEdge, repairLock } from "./locks.js";
 
 const params = new URLSearchParams(location.search);
@@ -213,6 +213,7 @@ function fitLine(widget, element) {
   if (!node || boxW < 2 || boxH < 2 || !node.textContent) return;
   node.style.width = "max-content";
   node.style.maxWidth = "none";
+  node.style.lineHeight = String(TEXT_LINE);
   node.style.fontSize = "100px";
   const size = fitFontSize(boxW, boxH, node.scrollWidth, node.getBoundingClientRect().height, 100);
   node.style.width = "";
@@ -347,7 +348,17 @@ function fillWeather(widget, element) {
       key.textContent = label;
       const val = document.createElement("span");
       val.className = "v";
-      val.textContent = value;
+      if (label === "Moon") {
+        val.classList.add("with-moon");
+        const icon = document.createElement("span");
+        icon.className = "moon-icon";
+        icon.innerHTML = moonIcon(value);
+        const text = document.createElement("span");
+        text.textContent = value;
+        val.append(icon, text);
+      } else {
+        val.textContent = value;
+      }
       node.append(key, val);
       factsEl.append(node);
     }
