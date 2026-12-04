@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HA Screensaver</string>
+    <string name="dream_name">HA Screensaver</string>
+    <string name="url_title">Screensaver page</string>
+    <string name="url_help">The same address the tablets open. Include http and the port. Nothing is filled in for you.</string>
+    <string name="url_hint">http://host:8787/</string>
+    <string name="streamer_note">Google TV Streamer does not list other screensavers under Settings, System, Ambient mode. Save the address here. Devices that still have a screensaver list can open it with the button below. The README has the one command for the Streamer.</string>
+    <string name="save">Save</string>
+    <string name="open_screensaver_settings">System screensaver settings</string>
+    <string name="url_invalid">Enter an http or https address with a host.</string>
+    <string name="url_saved">Saved on this device. The screensaver loads this page full screen.</string>
+    <string name="no_screensaver_list">This device has no screensaver list in Settings. The README has the one command that selects this app.</string>
+    <string name="dream_needs_url">Open HA Screensaver and enter the page address.</string>
+    <string name="page_unavailable">The page did not open. Retrying.</string>
+    <string name="webview_missing">This device has no WebView, so the page cannot open.</string>
+</resources>
