@@ -205,7 +205,7 @@ html[data-orientation="landscape"] {
   line-height: 0.84;
 }
 
-#ampm {
+.ampm {
   font-size: 0.28em;
   letter-spacing: 0.02em;
   font-weight: 400;

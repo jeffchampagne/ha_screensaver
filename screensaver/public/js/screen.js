@@ -1,4 +1,5 @@
 import { weatherIcon } from "./icons.js";
+import { fitFontSize } from "./fit.js";
 import { applyLock, lockGap, lockOrder, nearestEdge } from "./locks.js";
 
 const params = new URLSearchParams(location.search);
@@ -158,6 +159,10 @@ function baseElement(type) {
 }
 
 function scaleWidget(widget, element) {
+  if (element.type === "clock") {
+    fitClock(widget, element);
+    return;
+  }
   const base = baseElement(element.type);
   const scale = base ? Math.max(0.35, Math.min(element.w / base.w, element.h / base.h)) : 1;
   if (element.type === "weather") {
@@ -174,8 +179,31 @@ function scaleWidget(widget, element) {
   }
   const type = widget.querySelector(".scale-type");
   if (!type) return;
-  const token = element.type === "clock" ? "--time" : element.type === "date" ? "--date" : "--indoor";
+  const token = element.type === "date" ? "--date" : "--indoor";
   type.style.fontSize = `calc(var(${token}) * ${scale.toFixed(3)})`;
+}
+
+function fitClock(widget, element) {
+  const type = widget.querySelector(".time");
+  const hm = widget.querySelector(".hm");
+  const period = widget.querySelector(".ampm");
+  const boxW = widget.clientWidth;
+  const boxH = widget.clientHeight;
+  if (!type || !hm || boxW < 2 || boxH < 2) return;
+  const saved = { hm: hm.textContent, period: period?.textContent, hidden: period?.hidden };
+  hm.textContent = "00:00";
+  if (period) {
+    period.hidden = element.hour12 === false;
+    if (element.hour12 !== false) period.textContent = "AM";
+  }
+  type.style.fontSize = "100px";
+  const size = fitFontSize(boxW, boxH, type.scrollWidth, type.getBoundingClientRect().height, 100);
+  hm.textContent = saved.hm;
+  if (period) {
+    period.textContent = saved.period;
+    period.hidden = saved.hidden;
+  }
+  type.style.fontSize = size ? `${size}px` : "";
 }
 
 function fillText(widget, element) {

@@ -1,0 +1,13 @@
+// The clock font is chosen so the time block fills the box from the editor.
+// A fixed stage-width size leaves the time small inside a wide landscape box.
+
+export function fitFontSize(boxWidth, boxHeight, textWidth, textHeight, probe) {
+  const boxW = Number(boxWidth);
+  const boxH = Number(boxHeight);
+  const textW = Number(textWidth);
+  const textH = Number(textHeight);
+  const base = Number(probe);
+  if (!(boxW > 0) || !(boxH > 0) || !(textW > 0) || !(textH > 0) || !(base > 0)) return null;
+  const scale = Math.min(boxW / textW, boxH / textH);
+  return Math.round(base * scale * 100) / 100;
+}

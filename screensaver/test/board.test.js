@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { defaultLayout, normalizeLayout } from "../src/board.js";
+import { fitFontSize } from "../public/js/fit.js";
 import { applyLock, lockOrder, nearestEdge } from "../public/js/locks.js";
 import { createSettings } from "../src/settings.js";
 
@@ -65,6 +66,14 @@ test("a date locked to the clock bottom keeps its gap when the clock block moves
     { id: "clock" },
   ]);
   assert.deepEqual(order.map((element) => element.id), ["date", "indoor"]);
+});
+
+test("the clock font grows until the time block fills its box", () => {
+  const wide = fitFontSize(768, 118.8, 280, 84, 100);
+  assert.equal(wide, 141.43);
+  assert.ok(Math.abs(84 * (wide / 100) - 118.8) < 0.02);
+  assert.equal(fitFontSize(200, 400, 280, 84, 100), 71.43);
+  assert.equal(fitFontSize(0, 100, 280, 84, 100), null);
 });
 
 test("layout is stored with the other settings and survives a new process", () => {
