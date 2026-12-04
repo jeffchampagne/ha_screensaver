@@ -4,9 +4,12 @@ One local page for two tablets. Fully Kiosk loads the same address in portrait o
 
 With no Immich key and no Home Assistant token, the page runs in demo mode: an America/New_York clock, a sample indoor reading and sample weather, and original stand-in drawings.
 
+The Home Assistant app store reads `repository.yaml` here and the add-on in `screensaver/`.
+
 ## Run
 
 ```bash
+cd screensaver
 node src/server.js
 ```
 
@@ -15,12 +18,13 @@ Open http://127.0.0.1:8787/ . Setup is http://127.0.0.1:8787/setup . Arrange is 
 The editor drags the clock, date, indoor temperature, weather strip, and photo fields, and resizes them from the corners. Each element has an edit button and a delete button. Add inserts another one of those same elements. Portrait and landscape are stored separately in `data/settings.json` with the other slideshow settings, so a reboot keeps the layout.
 
 ```bash
+cd screensaver
 npm test
 ```
 
 ## Configure
 
-Copy `config.example.json` to `config.json`, or set environment variables. The tablet never receives the Immich key or the Home Assistant token.
+From `screensaver/`, copy `example-config.json` to `config.json`, or set environment variables. The tablet never receives the Immich key or the Home Assistant token.
 
 Indoor temperature, weather, sun, and moon are chosen on the setup page and saved in `data/settings.json` with the other server settings. Moon starts blank, and the page computes the phase until a moon entity is chosen. With a Home Assistant token, the page lists the live entities for each role. Without one, type an entity id. Generic placeholders are `sensor.indoor_temperature`, `weather.local`, and `sun.local`.
 
@@ -45,15 +49,17 @@ The environment variables below can seed those roles until the setup page saves 
 The image is the same one the add-on builds. This repo does not install or start it.
 
 ```bash
-docker build -t ha-screensaver .
+docker build -t ha-screensaver screensaver
 docker run --rm -p 8787:8787 -v ha-screensaver-data:/app/data --env-file .env ha-screensaver
 ```
 
 ## Home Assistant add-on
 
-The add-on is this folder. `config.yaml` names it Screensaver, slug `screensaver`, and publishes port 8787. The configuration panel has the Home Assistant URL, the token, the Immich URL, the Immich key, and the port. All of the secrets start blank, which leaves the page in demo mode. The editor stays at `/edit`.
+`repository.yaml` is the app-store manifest. The add-on itself is the `screensaver` folder: `config.yaml`, the `Dockerfile`, and the server. The slug is `screensaver` and the page is published on port 8787. The configuration panel has the Home Assistant URL, the token, the Immich URL, the Immich key, and the port. All of the secrets start blank, which leaves the page in demo mode. The editor stays at `/edit`.
 
-To install it as a local add-on, copy this repository to `/addons/screensaver` on the Home Assistant machine so `config.yaml` and the `Dockerfile` are in that folder. Then open Settings, Add-ons, Add-on store, and reload the store from the menu. Screensaver shows up under local add-ons. Start it from that page. Nothing in this repo installs it or restarts Home Assistant.
+In Home Assistant, open Settings, then Apps (Add-ons), then the store menu, then Repositories, and add `https://github.com/jeffchampagne/ha_screensaver`. Screensaver shows up in that store. Start it from that page. Nothing in this repo installs it or restarts Home Assistant.
+
+To install it as a local add-on instead, copy the `screensaver` folder to `/addons/screensaver` on the Home Assistant machine so `config.yaml` and the `Dockerfile` are in that folder, then reload the store.
 
 The panel port is the port the server listens on. The add-on publishes 8787 on the host. If you change the port, set the add-on network port to the same number. The page is `http://<home-assistant-host>:8787/`. Entity ids are not part of the add-on config. Choose them on the setup page.
 
