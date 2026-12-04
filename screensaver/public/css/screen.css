@@ -461,11 +461,56 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
   background: #3a3428;
 }
 
+.transition-preview {
+  position: relative;
+  height: 168px;
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #000;
+}
+
+.preview-frame {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.preview-frame.on { opacity: 1; }
+
+.preview-frame.frame-a {
+  background:
+    radial-gradient(circle at 30% 40%, #f2d48a 0 18%, transparent 19%),
+    linear-gradient(135deg, #3a3428, #b89a62);
+}
+
+.preview-frame.frame-b {
+  background:
+    radial-gradient(circle at 70% 45%, #d7ecf7 0 16%, transparent 17%),
+    linear-gradient(135deg, #1c3a4a, #7eb6d6);
+}
+
 .roles { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
 
 .role { display: flex; flex-direction: column; gap: 6px; color: #d7d7d7; font-size: 0.95rem; }
 
-.role input, .role select {
+.picker { position: relative; }
+
+.picker-current {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #2a2e33;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 12px 14px;
+}
+
+.picker-name { color: #f3f3f3; font-size: 1.05rem; }
+
+.picker-id { color: #bdbdbd; font-size: 0.85rem; font-weight: 300; }
+
+.picker input {
   font: inherit;
   color: #f3f3f3;
   background: #2a2e33;
@@ -473,9 +518,42 @@ html[data-orientation="landscape"] .now { flex-basis: 16%; }
   border-radius: 4px;
   padding: 12px 14px;
   width: 100%;
+  margin-top: 8px;
 }
 
-.role input:focus, .role select:focus { outline: 1px solid #b89a62; }
+.picker input:focus, .picker-row:focus { outline: 1px solid #b89a62; }
+
+.picker-list {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  max-height: 240px;
+  overflow: auto;
+  background: #1b1d21;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+  padding: 6px;
+}
+
+.picker-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: #f3f3f3;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.picker-row.selected, .picker-row:hover { border-color: #b89a62; background: #3a3428; }
 
 .pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 

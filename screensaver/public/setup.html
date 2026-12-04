@@ -40,8 +40,12 @@
         <h2>Photo transition</h2>
         <p class="help">
           How the next frame comes in. Slide left, slide right, slide up, slide down, fade, a star
-          wipe, or sparkles. The speed is how fast that change plays.
+          wipe, or sparkles. The preview uses that choice and the speed.
         </p>
+        <div id="transition-preview" class="transition-preview" aria-hidden="true">
+          <div class="preview-frame frame-a"></div>
+          <div class="preview-frame frame-b"></div>
+        </div>
         <div id="transition" class="pills"></div>
         <p class="help">Speed</p>
         <div id="transition-speed" class="pills"></div>
