@@ -39,6 +39,17 @@ export async function magicDnsAddress(hostname) {
   return null;
 }
 
+export async function missingPermission(response) {
+  try {
+    const payload = await response.json();
+    const message = typeof payload?.message === "string" ? payload.message : "";
+    const match = message.match(/permission:\s*([a-z][a-z.]*)/i);
+    return match ? match[1].toLowerCase() : "";
+  } catch {
+    return "";
+  }
+}
+
 export function immichFailure(url, error) {
   let host = "unknown";
   try {
@@ -48,9 +59,11 @@ export function immichFailure(url, error) {
   }
   const status = Number.isInteger(error?.status) ? error.status : "none";
   const code = error?.cause?.code || error?.code;
+  const permission = typeof error?.permission === "string" ? error.permission : "";
   let name = "request-failed";
   if (typeof code === "string" && /^[A-Za-z0-9_]+$/.test(code)) name = code;
   else if (error?.name === "AbortError") name = "timeout";
+  else if (/^[a-z][a-z.]*$/.test(permission)) name = permission;
   else if (status !== "none") name = HTTP_NAMES[status] || "http";
   return `Immich request failed host=${host} status=${status} error=${name}`;
 }
@@ -147,6 +160,7 @@ export function createImmich(config) {
       if (!response.ok) {
         const error = new Error(`status ${response.status}`);
         error.status = response.status;
+        error.permission = await missingPermission(response);
         console.error(immichFailure(config.immichUrl, error));
         throw error;
       }

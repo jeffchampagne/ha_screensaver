@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { defaultLayout, normalizeLayout } from "../src/board.js";
-import { applyLock, lockOrder } from "../public/js/locks.js";
+import { applyLock, lockOrder, nearestEdge } from "../public/js/locks.js";
 import { createSettings } from "../src/settings.js";
 
 test("the built-in layout has the screensaver's own elements in both shapes", () => {
@@ -54,6 +54,8 @@ test("a date locked to the clock bottom keeps its gap when the clock block moves
   assert.equal(layout.portrait.find((element) => element.id === "indoor").lock, undefined);
   assert.equal(layout.portrait.find((element) => element.id === "weather").lock, undefined);
   assert.equal(layout.portrait.find((element) => element.id === "photos").lock, undefined);
+  const clockBox = { left: 0.042, top: 0.03, right: 0.66, bottom: 0.14 };
+  assert.equal(nearestEdge(clockBox, date), "bottom");
   const moved = applyLock(date, { left: 0.04, top: 0.02, right: 0.5, bottom: 0.1 });
   assert.equal(moved.y, 0.12);
   assert.equal(moved.x, date.x);

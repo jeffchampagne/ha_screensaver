@@ -15,6 +15,19 @@ export function cleanLock(raw, selfId) {
   return { id, edge: raw.edge, gap: round(Math.min(1, Math.max(-1, gap))) };
 }
 
+export function nearestEdge(anchor, element) {
+  let best = "bottom";
+  let bestAbs = Infinity;
+  for (const edge of LOCK_EDGES) {
+    const distance = Math.abs(lockGap(edge, anchor, element));
+    if (distance < bestAbs) {
+      best = edge;
+      bestAbs = distance;
+    }
+  }
+  return best;
+}
+
 export function lockGap(edge, anchor, element) {
   if (edge === "bottom") return round(element.y - anchor.bottom);
   if (edge === "top") return round(anchor.top - (element.y + element.h));

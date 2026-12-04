@@ -12,4 +12,4 @@ A blank ha_url uses http://127.0.0.1:8123, because this add-on uses the host net
 
 Immich names that only Tailscale MagicDNS knows are looked up there when the system DNS has no record.
 
-The Immich API key is created in Immich under Account Settings, API Keys. It only needs album read and asset read (view, if the UI says view). No upload, edit, delete, share, download, or admin.
+The Immich API key is created in Immich under Account Settings, API Keys. It needs album read, asset read, and asset view. Asset view is what returns the picture. Album read and asset read alone are not enough. No upload, edit, delete, share, download, or admin.

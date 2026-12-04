@@ -152,6 +152,13 @@ test("an Immich failure log keeps the host, status, and error name", () => {
   const denied = new Error("status 401");
   denied.status = 401;
   const line = immichFailure("http://immich.example:2283/api/albums?key=secret", denied);
+  const view = new Error("status");
+  view.status = 403;
+  view.permission = "asset.view";
+  assert.equal(
+    immichFailure("http://immich.example/api/assets/photo/thumbnail", view),
+    "Immich request failed host=immich.example status=403 error=asset.view",
+  );
   assert.equal(line, "Immich request failed host=immich.example status=401 error=unauthorized");
   assert.equal(line.includes("secret"), false);
 });

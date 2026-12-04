@@ -1,5 +1,5 @@
 import { weatherIcon } from "./icons.js";
-import { LOCK_EDGES, applyLock, lockGap, lockOrder } from "./locks.js";
+import { applyLock, lockGap, lockOrder, nearestEdge } from "./locks.js";
 
 const params = new URLSearchParams(location.search);
 const tablet = params.get("tablet");
@@ -593,8 +593,10 @@ function applyLocks(skipId) {
   }
 }
 
-function setLock(element, anchor, edge) {
-  element.lock = { id: anchor.id, edge, gap: lockGap(edge, contentBox(anchor), element) };
+function attachTo(element, anchor) {
+  const box = contentBox(anchor);
+  const edge = nearestEdge(box, element);
+  element.lock = { id: anchor.id, edge, gap: lockGap(edge, box, element) };
   commitOption(element);
 }
 
@@ -602,32 +604,20 @@ function lockOptions(element) {
   const wrap = document.createElement("div");
   const help = document.createElement("p");
   help.className = "help";
-  help.textContent = "Lock this to an edge of another element. When that element’s size changes, this one keeps the same gap.";
+  help.textContent = "Attach to…";
   const targets = document.createElement("div");
   targets.className = "pills";
-  targets.append(optionButton("Not locked", !element.lock, () => {
+  targets.append(optionButton("Not attached", !element.lock, () => {
     delete element.lock;
     commitOption(element);
   }));
-  const others = elements.filter((item) => item.id !== element.id);
-  for (const other of others) {
+  for (const other of elements.filter((item) => item.id !== element.id)) {
     targets.append(optionButton(elementName(other), element.lock?.id === other.id, () => {
-      setLock(element, other, element.lock?.id === other.id ? element.lock.edge : "bottom");
+      if (element.lock?.id === other.id) return;
+      attachTo(element, other);
     }));
   }
   wrap.append(help, targets);
-  if (!element.lock) return wrap;
-  const edges = document.createElement("div");
-  edges.className = "pills";
-  const labels = { top: "Top", bottom: "Bottom", left: "Left", right: "Right" };
-  for (const edge of LOCK_EDGES) {
-    edges.append(optionButton(labels[edge], element.lock.edge === edge, () => {
-      const anchor = elements.find((item) => item.id === element.lock?.id);
-      if (!anchor) return;
-      setLock(element, anchor, edge);
-    }));
-  }
-  wrap.append(edges);
   return wrap;
 }
 
