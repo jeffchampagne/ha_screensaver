@@ -3,6 +3,29 @@ import path from "node:path";
 import { DEMO_ALBUM, DEMO_PHOTOS } from "./demo.js";
 
 const HOUR = 60 * 60 * 1000;
+const HTTP_NAMES = {
+  401: "unauthorized",
+  403: "forbidden",
+  404: "not-found",
+  408: "timeout",
+  429: "too-many",
+};
+
+export function immichFailure(url, error) {
+  let host = "unknown";
+  try {
+    host = new URL(url).hostname || host;
+  } catch {
+    host = "unknown";
+  }
+  const status = Number.isInteger(error?.status) ? error.status : "none";
+  const code = error?.cause?.code || error?.code;
+  let name = "request-failed";
+  if (typeof code === "string" && /^[A-Za-z0-9_]+$/.test(code)) name = code;
+  else if (error?.name === "AbortError") name = "timeout";
+  else if (status !== "none") name = HTTP_NAMES[status] || "http";
+  return `Immich request failed host=${host} status=${status} error=${name}`;
+}
 
 function faceFrom(raw) {
   if (!raw) return null;
@@ -58,16 +81,25 @@ export function createImmich(config) {
   async function request(urlPath, accept) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20000);
+    const target = `${config.immichUrl}${urlPath}`;
     try {
-      const response = await fetch(`${config.immichUrl}${urlPath}`, {
+      const response = await fetch(target, {
         signal: controller.signal,
         headers: {
           "x-api-key": config.immichApiKey,
           Accept: accept || "application/json",
         },
       });
-      if (!response.ok) throw new Error(`status ${response.status}`);
+      if (!response.ok) {
+        const error = new Error(`status ${response.status}`);
+        error.status = response.status;
+        console.error(immichFailure(config.immichUrl, error));
+        throw error;
+      }
       return response;
+    } catch (error) {
+      if (!Number.isInteger(error?.status)) console.error(immichFailure(config.immichUrl, error));
+      throw error;
     } finally {
       clearTimeout(timer);
     }

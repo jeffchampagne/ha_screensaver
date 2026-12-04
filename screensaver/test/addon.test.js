@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { applyAddonOptions, loadConfig } from "../src/config.js";
+import { immichFailure } from "../src/immich.js";
 import { chooseSunset, roleChoices } from "../src/ha.js";
 
 const EVENING = new Date("2026-12-03T23:30:00Z");
@@ -111,4 +112,18 @@ test("add-on panel values replace empty secrets and map the Immich key", () => {
   assert.equal(config.port, 8790);
   assert.equal(config.demoHome, false);
   assert.equal(config.demoPhotos, false);
+});
+
+test("an Immich failure log keeps the host, status, and error name", () => {
+  const refused = new Error("connect");
+  refused.cause = { code: "ECONNREFUSED" };
+  assert.equal(
+    immichFailure("https://immich.example/api/albums", refused),
+    "Immich request failed host=immich.example status=none error=ECONNREFUSED",
+  );
+  const denied = new Error("status 401");
+  denied.status = 401;
+  const line = immichFailure("http://immich.example:2283/api/albums?key=secret", denied);
+  assert.equal(line, "Immich request failed host=immich.example status=401 error=unauthorized");
+  assert.equal(line.includes("secret"), false);
 });
