@@ -1201,14 +1201,18 @@ function beginEffect(outgoing, incoming, fx) {
   outgoing.classList.remove("on");
 }
 
-function createField(element, index) {
+function playbackSeed() {
+  return Math.floor(Math.random() * 0x7ffffffe) + 1;
+}
+
+function createField(element, index, runSeed) {
   const widget = board.querySelector(`[data-id="${CSS.escape(element.id)}"]`);
   const layers = [...widget.querySelectorAll(".layer")];
   let front = layers[0];
   let back = layers[1];
   let queue = [];
   let cursor = index;
-  let seed = 1;
+  let seed = runSeed || playbackSeed();
   let seen = false;
   let loading = false;
   let alive = true;
@@ -1339,7 +1343,7 @@ function createField(element, index) {
   function restart() {
     queue = [];
     cursor = index;
-    seed = 1;
+    seed = playbackSeed();
     return step(Boolean(seen));
   }
 
@@ -1381,10 +1385,11 @@ async function build() {
   fields = [];
   fieldById = new Map();
   board.replaceChildren();
+  const seed = playbackSeed();
   let photoIndex = 0;
   for (const element of elements) {
     board.append(renderWidget(element));
-    if (element.type === "photos") fields.push(createField(element, photoIndex++));
+    if (element.type === "photos") fields.push(createField(element, photoIndex++, seed));
   }
   paintClocks();
   paintReadings();

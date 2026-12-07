@@ -33,34 +33,51 @@ export function mulberry32(seed) {
   };
 }
 
-export function pageFrames({ photos, screen, seed = 1, cursor = 0, count = 10, shuffled = false }) {
-  const order = shuffled ? shuffle(photos, mulberry32(seed)) : photos.slice();
+// Uniform index in [0, length). A roll of 1 would land past the last photo.
+export function startIndex(length, random = Math.random) {
+  const count = Math.floor(Number(length));
+  if (!(count > 0)) return 0;
+  const roll = Number(typeof random === "function" ? random() : random);
+  const unit = Number.isFinite(roll) ? Math.min(Math.max(roll, 0), 0.999999999999) : 0;
+  return Math.floor(unit * count);
+}
+
+export function rotateAlbum(photos, start) {
+  const list = Array.isArray(photos) ? photos.slice() : [];
+  const count = list.length;
+  if (count < 2) return list;
+  const index = ((Math.floor(Number(start)) % count) + count) % count;
+  if (!index) return list;
+  return list.slice(index).concat(list.slice(0, index));
+}
+
+// Each run keeps album order. The opening photo is a random index, then
+// playback walks forward and wraps to the front of that same rotation.
+export function pageFrames({ photos, screen, seed = 1, cursor = 0, count = 10, random } = {}) {
+  const list = Array.isArray(photos) ? photos : [];
+  const roll = typeof random === "function" ? random : mulberry32(seed);
+  const start = startIndex(list.length, roll);
+  const order = rotateAlbum(list, start);
   const all = cycleFrames(order, screen);
   if (!all.length) {
-    return { seed, cursor: 0, total: 0, frames: [], wrapped: false };
+    return { seed, start, cursor: 0, total: 0, frames: [], wrapped: false };
   }
-  if (cursor >= all.length) {
-    if (shuffled) {
-      return pageFrames({
-        photos,
-        screen,
-        seed: seed + 1,
-        cursor: 0,
-        count,
-        shuffled,
-      });
-    }
-    cursor = 0;
+  let position = Math.max(0, Number(cursor) || 0);
+  let wrapped = false;
+  if (position >= all.length) {
+    position = 0;
+    wrapped = true;
   }
-  const slice = all.slice(cursor, cursor + count).map((frame, offset) => ({
+  const slice = all.slice(position, position + count).map((frame, offset) => ({
     ...frame,
-    id: `${seed}-${cursor + offset}`,
+    id: `${seed}-${position + offset}`,
   }));
   return {
     seed,
-    cursor: cursor + slice.length,
+    start,
+    cursor: position + slice.length,
     total: all.length,
     frames: slice,
-    wrapped: cursor === 0 && seed !== 1 && shuffled,
+    wrapped,
   };
 }

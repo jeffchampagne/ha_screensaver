@@ -202,7 +202,6 @@ async function framesFor(url, profile) {
     seed,
     cursor,
     count,
-    shuffled: !config.demoPhotos,
   });
   return {
     status: 200,
