@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DEMO_PHOTOS } from "../src/demo.js";
-import { cycleFrames, pageFrames } from "../src/frames.js";
+import { cycleFrames, pageFrames, shuffle } from "../src/frames.js";
 import { cropFraction, pickFrame } from "../src/layout.js";
 
 const LANDSCAPE = { width: 2000, height: 1200 };
@@ -98,29 +98,25 @@ test("a face wider than the cell still fills the screen", () => {
   assert.equal(frame.cells[0].h, 1);
 });
 
-test("a new slideshow starts at a random album index and then plays forward", () => {
+test("a new slideshow shuffles the album and starts at a random index", () => {
   const photos = Array.from({ length: 8 }, (_, index) => ({
     id: `p${index}`,
     width: 2000,
     height: 1200,
   }));
-  const fromFront = pageFrames({ photos, screen: LANDSCAPE, random: () => 0, count: 8 });
-  const fromMiddle = pageFrames({ photos, screen: LANDSCAPE, random: () => 0.5, count: 8 });
-  assert.equal(fromFront.start, 0);
-  assert.equal(fromMiddle.start, 4);
-  assert.notEqual(fromMiddle.start, fromFront.start);
-  assert.deepEqual(
-    fromMiddle.frames.map((frame) => frame.cells[0].photoId),
-    ["p4", "p5", "p6", "p7", "p0", "p1", "p2", "p3"],
-  );
-  assert.deepEqual(
-    fromFront.frames.map((frame) => frame.cells[0].photoId),
-    ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"],
-  );
-  const again = pageFrames({ photos, screen: LANDSCAPE, random: () => 0.5, cursor: fromMiddle.cursor, count: 3 });
+  const ids = (page) => page.frames.map((frame) => frame.cells[0].photoId);
+  const fixed = pageFrames({ photos, screen: LANDSCAPE, random: () => 0.5, count: 8 });
+  assert.deepEqual(shuffle(photos, () => 0.5).map((photo) => photo.id), ["p0", "p5", "p1", "p7", "p2", "p6", "p3", "p4"]);
+  assert.equal(fixed.start, 4);
+  assert.notEqual(fixed.start, 0);
+  assert.deepEqual(ids(fixed), ["p2", "p6", "p3", "p4", "p0", "p5", "p1", "p7"]);
+  const again = pageFrames({ photos, screen: LANDSCAPE, random: () => 0.5, cursor: fixed.cursor, count: 3 });
   assert.equal(again.start, 4);
   assert.equal(again.wrapped, true);
-  assert.equal(again.frames[0].cells[0].photoId, "p4");
+  assert.equal(again.frames[0].cells[0].photoId, "p2");
+  const firstSeed = pageFrames({ photos, screen: LANDSCAPE, seed: 1, count: 8 });
+  const secondSeed = pageFrames({ photos, screen: LANDSCAPE, seed: 99, count: 8 });
+  assert.notDeepEqual(ids(firstSeed), ids(secondSeed));
 });
 
 test("the stand-in album produces a single and a multi frame on each tablet", () => {

@@ -51,13 +51,14 @@ export function rotateAlbum(photos, start) {
   return list.slice(index).concat(list.slice(0, index));
 }
 
-// Each run keeps album order. The opening photo is a random index, then
-// playback walks forward and wraps to the front of that same rotation.
+// A new seed shuffles the album, then picks a start in that order.
+// The same seed repeats the same shuffle, so later pages keep walking it.
 export function pageFrames({ photos, screen, seed = 1, cursor = 0, count = 10, random } = {}) {
   const list = Array.isArray(photos) ? photos : [];
   const roll = typeof random === "function" ? random : mulberry32(seed);
-  const start = startIndex(list.length, roll);
-  const order = rotateAlbum(list, start);
+  const shuffled = shuffle(list, roll);
+  const start = startIndex(shuffled.length, roll);
+  const order = rotateAlbum(shuffled, start);
   const all = cycleFrames(order, screen);
   if (!all.length) {
     return { seed, start, cursor: 0, total: 0, frames: [], wrapped: false };
