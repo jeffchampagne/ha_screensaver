@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { defaultLayout, normalizeLayout } from "../src/board.js";
+import { defaultLayout, normalizeLayout, upgradeLayout } from "../src/board.js";
 import { alignInk, baselineOffset, fitClockSize, fitFontSize, PERIOD_SCALE, TEXT_LINE } from "../public/js/fit.js";
 import { activeLocks, applyLock, lockJoin, lockOrder, nearestEdge, placeClockDate, relateClockDate, repairLock, snapMove, snapResize } from "../public/js/locks.js";
 import { createSettings } from "../src/settings.js";
@@ -295,6 +295,49 @@ test("layout is stored with the other settings and survives a new process", () =
   const kept = createSettings(file).get("shared");
   assert.equal(kept.intervalSec, 30);
   assert.equal(kept.layout.portrait.find((element) => element.id === "clock").x, 0.2);
+});
+
+test("a layout saved before the upgrade gets a smaller portrait clock and a right-aligned temperature once", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "rev-")), "settings.json");
+  const landscape = defaultLayout().landscape;
+  const portrait = [
+    { id: "clock", type: "clock", x: 0.04, y: 0.03, w: 0.6, h: 0.12 },
+    { id: "date", type: "date", x: 0.05, y: 0.17, w: 0.5, h: 0.04, lock: { id: "clock", edge: "bottom", gap: 0.1667, scale: 0.3333, spread: 4.1667 } },
+    { id: "indoor", type: "indoor", x: 0.68, y: 0.03, w: 0.2, h: 0.09, lock: { id: "clock", edge: "right", gap: 0.1 } },
+  ];
+  fs.writeFileSync(file, JSON.stringify({ shared: { layout: { portrait, landscape } } }));
+  const first = createSettings(file);
+  const [clock, date, indoor] = first.get("shared").layout.portrait;
+  assert.equal(clock.h, 0.102);
+  assert.equal(clock.y, 0.03);
+  assert.equal(date.y, 0.152);
+  assert.ok(Math.abs(date.lock.scale * clock.h - 0.04) < 0.0001);
+  assert.ok(Math.abs(date.lock.gap * clock.h - 0.02) < 0.0001);
+  assert.ok(Math.abs(date.lock.spread * clock.h - 0.5) < 0.0001);
+  assert.equal(indoor.alignX, "right");
+  assert.ok(Math.abs(indoor.x + indoor.w - 0.96) < 0.0001);
+  assert.equal(indoor.lock, undefined);
+  assert.deepEqual(first.get("shared").layout.landscape, normalizeLayout({ portrait: [], landscape }).landscape);
+
+  const edited = first.get("shared").layout;
+  delete edited.portrait[2].alignX;
+  first.set("shared", { layout: edited });
+  const again = createSettings(file).get("shared").layout.portrait;
+  assert.equal(again[0].h, 0.102);
+  assert.equal(again[2].alignX, undefined);
+});
+
+test("the upgrade leaves a temperature alone when it has its own alignment or sits on the left", () => {
+  const { portrait } = upgradeLayout({
+    portrait: [
+      { id: "a", type: "indoor", x: 0.6, y: 0.03, w: 0.3, h: 0.1, alignX: "center" },
+      { id: "b", type: "indoor", x: 0.05, y: 0.3, w: 0.3, h: 0.1 },
+    ],
+  });
+  assert.equal(portrait[0].alignX, "center");
+  assert.equal(portrait[0].x, 0.6);
+  assert.equal(portrait[1].alignX, undefined);
+  assert.equal(portrait[1].x, 0.05);
 });
 
 test("photo transitions are saved with the slideshow settings", () => {

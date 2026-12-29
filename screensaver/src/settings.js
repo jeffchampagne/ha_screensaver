@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { normalizeLayout } from "./board.js";
+import { LAYOUT_REV, normalizeLayout, upgradeLayout } from "./board.js";
 
 export const INTERVALS = [10, 15, 30, 60, 300];
 export const TRANSITIONS = ["slide-left", "slide-right", "slide-up", "slide-down", "fade", "star", "confetti"];
@@ -86,6 +86,11 @@ export function createSettings(file) {
   } catch {
     saved = {};
   }
+  for (const row of Object.values(saved)) {
+    if (!row?.layout || row.layoutRev >= LAYOUT_REV) continue;
+    row.layout = upgradeLayout(row.layout);
+    row.layoutRev = LAYOUT_REV;
+  }
 
   function persist() {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -165,7 +170,7 @@ export function createSettings(file) {
       confettiSize: next.confettiSize,
     };
     if (next.layout) stored.layout = next.layout;
-    saved[profile] = stored;
+    saved[profile] = next.layout ? { ...stored, layoutRev: LAYOUT_REV } : stored;
     persist();
     return { ...stored, layout: stored.layout || null };
   }

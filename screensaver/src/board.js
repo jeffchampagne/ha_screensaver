@@ -16,12 +16,13 @@ export function defaultLayout() {
   return {
     portrait: [
       box("photos", "photos", 0, 0, 1, 1, { scrim: true }),
-      box("clock", "clock", 0.04, 0.03, 0.6, 0.09, { hour12: true }),
-      box("date", "date", 0.04, 0.135, 0.55, 0.04, {
+      box("clock", "clock", 0.04, 0.03, 0.6, 0.077, { hour12: true }),
+      box("date", "date", 0.04, 0.122, 0.55, 0.04, {
         style: "long",
-        lock: { id: "clock", edge: "bottom", gap: 0.1667, scale: 0.4444, spread: 6.1111 },
+        lock: { id: "clock", edge: "bottom", gap: 0.1948, scale: 0.5195, spread: 7.1429 },
       }),
-      box("indoor", "indoor", 0.66, 0.028, 0.3, 0.16, { label: false }),
+      // At this height the digits match the clock's.
+      box("indoor", "indoor", 0.66, 0.03, 0.3, 0.121, { label: false, alignX: "right" }),
       box("weather", "weather", 0.022, 0.78, 0.956, 0.22, { facts: true }),
     ],
     landscape: [
@@ -39,6 +40,62 @@ export function defaultLayout() {
 
 function box(id, type, x, y, w, h, extra) {
   return { id, type, x, y, w, h, ...extra };
+}
+
+// Layouts saved before revision 2 had a larger portrait clock, and an indoor
+// temperature that started at the left of its box. Settings upgrades each saved
+// layout once, so a later choice in the editor is kept.
+export const LAYOUT_REV = 2;
+const CLOCK_SHRINK = 0.85;
+const UNDER_CLOCK = 0.08;
+
+export function upgradeLayout(value) {
+  const layout = normalizeLayout(value);
+  if (!layout) return null;
+  return { ...layout, portrait: upgradePortrait(layout.portrait) };
+}
+
+function upgradePortrait(list) {
+  const clocks = list.filter((element) => element.type === "clock");
+  return list.map((element) => {
+    if (element.type === "clock") return { ...element, h: smallerClock(element) };
+    if (element.type === "date") return followClock(element, clocks);
+    if (element.type === "indoor") return rightAligned(element, clocks[0]);
+    return element;
+  });
+}
+
+function smallerClock(clock) {
+  return round(Math.max(MIN_H, clock.h * CLOCK_SHRINK));
+}
+
+// The date keeps its size and its distance from the clock.
+function followClock(date, clocks) {
+  const locked = clocks.find((clock) => clock.id === date.lock?.id);
+  const clock = locked || clocks.find((item) => {
+    const gap = date.y - (item.y + item.h);
+    return gap > -0.02 && gap < UNDER_CLOCK && date.x < item.x + item.w && date.x + date.w > item.x;
+  });
+  if (!clock) return date;
+  const height = smallerClock(clock);
+  const next = { ...date };
+  if (date.y > clock.y) next.y = round(Math.max(0, date.y - (clock.h - height)));
+  if (locked && date.lock.scale > 0) {
+    const ratio = clock.h / height;
+    next.lock = { ...date.lock, gap: round(date.lock.gap * ratio), scale: round(date.lock.scale * ratio) };
+    if (date.lock.spread > 0) next.lock.spread = round(date.lock.spread * ratio);
+  }
+  return next;
+}
+
+// The right margin matches the clock's left margin. A temperature on the left
+// half of the screen, or one with its own alignment, stays where it is.
+function rightAligned(indoor, clock) {
+  if (indoor.alignX || indoor.x + indoor.w / 2 <= 0.5) return indoor;
+  const margin = clock && clock.x <= 0.1 ? clock.x : 0.04;
+  const next = { ...indoor, x: round(Math.max(0, 1 - margin - indoor.w)), alignX: "right" };
+  if (next.lock?.edge === "left" || next.lock?.edge === "right") delete next.lock;
+  return next;
 }
 
 export function normalizeLayout(value) {
