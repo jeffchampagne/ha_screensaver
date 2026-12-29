@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 import { defaultLayout } from "./board.js";
 import { loadConfig, profileFrom } from "./config.js";
 import { DEMO_READING } from "./demo.js";
-import { pageFrames } from "./frames.js";
+import { pageFrames, shuffle } from "./frames.js";
 import { createHomeAssistant } from "./ha.js";
 import { createImmich, imageType } from "./immich.js";
+import { pickCell } from "./layout.js";
 import { createSettings, forecastLength } from "./settings.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -148,24 +149,66 @@ async function stateFor(profile) {
   };
 }
 
+function withUrl(cell) {
+  return {
+    ...cell,
+    url: config.demoPhotos || cell.photoId === "demo" ? `/photos/${cell.photoId}.svg` : `/api/photo/${cell.photoId}`,
+  };
+}
+
+function idList(value) {
+  return (value || "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => /^[\w-]+$/.test(id));
+}
+
+function screenFrom(url) {
+  const width = Number(url.searchParams.get("width"));
+  const height = Number(url.searchParams.get("height"));
+  if (!(width >= 200) || !(height >= 200) || width > 8000 || height > 8000) return null;
+  const screen = { width, height };
+  const reserved = coverRegions(url.searchParams.get("cover"));
+  if (reserved) screen.reserved = reserved;
+  return screen;
+}
+
 function withUrls(frame) {
   return {
     id: frame.id,
     fit: frame.fit,
     name: frame.name,
-    cells: frame.cells.map((cell) => ({
-      ...cell,
-      url: config.demoPhotos || cell.photoId === "demo" ? `/photos/${cell.photoId}.svg` : `/api/photo/${cell.photoId}`,
-    })),
+    cells: frame.cells.map(withUrl),
   };
 }
 
-async function framesFor(url, profile) {
-  const width = Number(url.searchParams.get("width"));
-  const height = Number(url.searchParams.get("height"));
-  if (!(width >= 200) || !(height >= 200) || width > 8000 || height > 8000) {
-    return { status: 400, body: { error: "size" } };
+// One new photo for one cell of a grid that is already up. A null cell means
+// nothing in the album fits there.
+async function cellFor(url, profile) {
+  const screen = screenFrom(url);
+  const [x, y, w, h] = (url.searchParams.get("cell") || "").split(",").map(Number);
+  const inside = [x, y, w, h].every((number) => number >= 0 && number <= 1) && w > 0 && h > 0;
+  if (!screen || !inside) return { status: 400, body: { error: "size" } };
+  const listed = await albumList();
+  const current = effectiveSettings(profile, listed.albums, listed.failed);
+  if (!current.albumIds.length) return { status: 200, body: { cell: null } };
+  let photos;
+  try {
+    photos = await photosForAlbums(current.albumIds);
+  } catch {
+    return { status: 200, body: { cell: null, failed: true } };
   }
+  const cell = pickCell(shuffle(photos, Math.random), screen, { x, y, w, h }, {
+    crop: Number(url.searchParams.get("crop")),
+    skip: idList(url.searchParams.get("skip")),
+    shown: idList(url.searchParams.get("shown")),
+  });
+  return { status: 200, body: { cell: cell && withUrl(cell) } };
+}
+
+async function framesFor(url, profile) {
+  const screen = screenFrom(url);
+  if (!screen) return { status: 400, body: { error: "size" } };
   const listed = await albumList();
   const current = effectiveSettings(profile, listed.albums, listed.failed);
   if (!current.albumIds.length) {
@@ -177,12 +220,7 @@ async function framesFor(url, profile) {
   } catch {
     return { status: 200, body: { frames: [], failed: true, cursor: 0, seed: 1, total: 0 } };
   }
-  const skip = new Set(
-    (url.searchParams.get("skip") || "")
-      .split(",")
-      .map((id) => id.trim())
-      .filter((id) => /^[\w-]+$/.test(id)),
-  );
+  const skip = new Set(idList(url.searchParams.get("skip")));
   const usable = photos.filter((photo) => !skip.has(photo.id));
   if (!usable.length) {
     return {
@@ -193,9 +231,6 @@ async function framesFor(url, profile) {
   const seed = Math.max(1, Number(url.searchParams.get("seed")) || 1);
   const cursor = Math.max(0, Number(url.searchParams.get("cursor")) || 0);
   const count = Math.min(20, Math.max(1, Number(url.searchParams.get("count")) || 10));
-  const screen = { width, height };
-  const reserved = coverRegions(url.searchParams.get("cover"));
-  if (reserved) screen.reserved = reserved;
   const page = pageFrames({
     photos: usable,
     screen,
@@ -303,6 +338,12 @@ const server = http.createServer(async (request, response) => {
 
     if (request.method === "GET" && url.pathname === "/api/frames") {
       const result = await framesFor(url, profile);
+      sendJson(response, result.status, result.body);
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/cell") {
+      const result = await cellFor(url, profile);
       sendJson(response, result.status, result.body);
       return;
     }

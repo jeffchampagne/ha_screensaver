@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DEMO_PHOTOS } from "../src/demo.js";
 import { cycleFrames, pageFrames, shuffle } from "../src/frames.js";
-import { cropFraction, pickFrame } from "../src/layout.js";
+import { cropFraction, pickCell, pickFrame } from "../src/layout.js";
 
 const LANDSCAPE = { width: 2000, height: 1200 };
 const PORTRAIT = { width: 800, height: 1340 };
@@ -161,4 +161,23 @@ test("a face at the edge shifts the crop instead of being cut", () => {
   assert.equal(frame.cells[0].fit, "cover");
   assert.ok(frame.cells[0].panX < 0.15, `panX ${frame.cells[0].panX} should favor the left edge`);
   assert.ok(frame.maxCrop <= 0.16);
+});
+
+test("a new photo for one cell fits that cell, and seen photos come back last", () => {
+  const half = { x: 0, y: 0, w: 0.5, h: 1 };
+  const tall = (id, extra) => ({ id, width: 1000, height: 1200, ...extra });
+  const photos = [{ id: "wide", width: 2000, height: 1000 }, tall("a"), tall("b"), tall("c")];
+  const pick = (options) => pickCell(photos, LANDSCAPE, half, options)?.photoId ?? null;
+  assert.equal(pick(), "a");
+  assert.equal(pick({ skip: ["a"], shown: ["b"] }), "c");
+  assert.equal(pick({ skip: ["a"], shown: ["b", "c"] }), "c");
+  assert.equal(pick({ skip: ["a", "b", "c"] }), null);
+  assert.equal(pick({ skip: ["a", "b", "c"], crop: 0.7 }), "wide");
+});
+
+test("a new photo for one cell never cuts a face", () => {
+  const half = { x: 0, y: 0, w: 0.5, h: 1 };
+  const group = { id: "group", width: 1150, height: 1200, faces: [{ x: 0, y: 0.4, w: 1, h: 0.2 }] };
+  assert.equal(pickCell([group], LANDSCAPE, half), null);
+  assert.equal(pickCell([{ ...group, faces: [] }], LANDSCAPE, half).photoId, "group");
 });

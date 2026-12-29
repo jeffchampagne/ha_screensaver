@@ -62,7 +62,6 @@ let customLayout = false;
 let forced = editing ? (window.innerHeight >= window.innerWidth ? "portrait" : "landscape") : null;
 let selectedId = null;
 let generation = 0;
-let timer = null;
 let failed = new Set();
 let saveChain = Promise.resolve();
 
@@ -1138,6 +1137,24 @@ function shatter(layer, ms, sizeName) {
   return burst;
 }
 
+// How many times each picture in a grid is replaced before the next slide.
+const GRID_ROUNDS = 4;
+const SHOWN_LIMIT = 100;
+
+// The outgoing picture moves off its cell. The new one is already in place
+// underneath, and the cell clips the motion.
+function slideAway(outgoing) {
+  const { ms } = effectNow();
+  const settings = state?.settings || {};
+  const chosen = (settings.transitions || [settings.transition]).filter((name) => Object.hasOwn(SLIDES, name));
+  const pool = chosen.length ? chosen : Object.keys(SLIDES);
+  const name = pool[Math.floor(Math.random() * pool.length)];
+  void outgoing.offsetWidth;
+  outgoing.style.transition = `transform ${ms}ms ease`;
+  outgoing.style.transform = SLIDES[name].exit;
+  setTimeout(() => outgoing.remove(), ms + 80);
+}
+
 let effectSerial = 0;
 
 function beginEffect(outgoing, incoming, fx) {
@@ -1217,6 +1234,46 @@ function createField(element, index, runSeed) {
   let loading = false;
   let alive = true;
   let lastStatus = "ok";
+  let result = "ok";
+  let playTimer = null;
+  let busy = false;
+  let slots = [];
+  let shown = [];
+  let turns = [];
+
+  function cellImage(cell) {
+    const image = document.createElement("img");
+    image.alt = "";
+    image.style.objectFit = cell.fit === "contain" ? "contain" : "cover";
+    if (element.alignX || element.alignY) {
+      const alignY = element.alignY === "middle" ? "center" : (element.alignY || "center");
+      image.style.objectPosition = `${element.alignX || "center"} ${alignY}`;
+    } else {
+      image.style.objectPosition = `${cell.panX * 100}% ${cell.panY * 100}%`;
+    }
+    image.src = cell.url;
+    return image;
+  }
+
+  function remember(ids) {
+    shown = [...ids, ...shown.filter((id) => !ids.includes(id))].slice(0, SHOWN_LIMIT);
+  }
+
+  // Every picture gets a turn in each round, in a random order. A round does
+  // not open with the picture that closed the one before it.
+  function dealTurns(count) {
+    const order = [];
+    for (let round = 0; count > 1 && round < GRID_ROUNDS; round += 1) {
+      const pool = Array.from({ length: count }, (_, at) => at);
+      while (pool.length) {
+        const options = pool.filter((at) => at !== order.at(-1));
+        const pick = options[Math.floor(Math.random() * options.length)];
+        order.push(pick);
+        pool.splice(pool.indexOf(pick), 1);
+      }
+    }
+    return order;
+  }
 
   function paintCells(layer, frame) {
     layer.replaceChildren();
@@ -1230,16 +1287,7 @@ function createField(element, index, runSeed) {
       node.style.top = `${(cell.y + gap) * 100}%`;
       node.style.width = `${Math.max(0, cell.w - gap * 2) * 100}%`;
       node.style.height = `${Math.max(0, cell.h - gap * 2) * 100}%`;
-      const image = document.createElement("img");
-      image.alt = "";
-      image.style.objectFit = cell.fit === "contain" ? "contain" : "cover";
-      if (element.alignX || element.alignY) {
-        const alignY = element.alignY === "middle" ? "center" : (element.alignY || "center");
-        image.style.objectPosition = `${element.alignX || "center"} ${alignY}`;
-      } else {
-        image.style.objectPosition = `${cell.panX * 100}% ${cell.panY * 100}%`;
-      }
-      image.src = cell.url;
+      const image = cellImage(cell);
       node.append(image);
       layer.append(node);
       images.push(image);
@@ -1284,6 +1332,9 @@ function createField(element, index, runSeed) {
     }
     [front, back] = [back, front];
     seen = true;
+    slots = frame.cells.map((cell, at) => ({ cell, photoId: cell.photoId, node: images[at].parentElement }));
+    turns = dealTurns(slots.length);
+    remember(slots.map((slot) => slot.photoId));
     return true;
   }
 
@@ -1323,15 +1374,98 @@ function createField(element, index, runSeed) {
     }
   }
 
+  // A grid can already have shown a photo that a waiting slide holds. Another
+  // waiting slide goes first when there is one.
+  function nextIndex() {
+    const recent = new Set(shown.slice(0, 20));
+    const at = queue.findIndex((frame) => !frame.cells.some((cell) => recent.has(cell.photoId)));
+    return Math.max(0, at);
+  }
+
+  // Replaces one picture in the grid. False means nothing fits that cell.
+  async function swap(slot) {
+    const size = frameSize(element);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const { x, y, w, h, crop } = slot.cell;
+      const search = new URLSearchParams({
+        width: size.width,
+        height: size.height,
+        cell: [x, y, w, h].join(","),
+        crop: crop || 0,
+        skip: [...failed, ...fields.flatMap((field) => field.visible())].join(","),
+        shown: [...new Set([...queue.flatMap((frame) => frame.cells.map((cell) => cell.photoId)), ...shown])].join(","),
+      });
+      if (tablet) search.set("tablet", tablet);
+      const response = await fetch(`/api/cell?${search}${coverParam(element)}`);
+      if (!response.ok) throw new Error("cell");
+      const page = await response.json();
+      if (page.failed) throw new Error("cell");
+      if (!alive || !page.cell) return false;
+      const image = cellImage(page.cell);
+      const [ok] = await waitImages([image]);
+      if (!alive) return false;
+      if (!ok) {
+        failed.add(page.cell.photoId);
+        continue;
+      }
+      await image.decode?.().catch(() => {});
+      if (!alive) return false;
+      const outgoing = slot.node.querySelector("img");
+      slot.node.prepend(image);
+      slot.photoId = page.cell.photoId;
+      remember([slot.photoId]);
+      slideAway(outgoing);
+      return true;
+    }
+    return false;
+  }
+
+  // The interval is how long one picture stays up. In a grid the pictures
+  // share it, so the changes come sooner and at uneven times.
+  function play() {
+    if (busy) return;
+    clearTimeout(playTimer);
+    if (!alive || pinned != null) return;
+    const interval = (state?.settings?.intervalSec || 15) * 1000;
+    const wait = turns.length
+      ? Math.max(effectNow().ms + 1000, (interval / slots.length) * (0.5 + Math.random()))
+      : interval;
+    playTimer = setTimeout(async () => {
+      busy = true;
+      try {
+        if (turns.length) {
+          const slot = slots[turns.shift()];
+          if (!(await swap(slot))) turns = turns.filter((at) => slots[at] !== slot);
+        } else {
+          result = await step(true);
+        }
+      } catch {
+        // The server did not answer. The pictures stay up until the next turn.
+      } finally {
+        busy = false;
+      }
+      if (!alive) return;
+      showFieldMessage(fields.map((field) => field.result()));
+      markReady();
+      play();
+    }, wait);
+  }
+
+  async function start() {
+    result = await step(false);
+    return result;
+  }
+
   async function step(animate) {
     if (!alive) return "dead";
     if (!queue.length) await fill();
     if (!alive) return "dead";
     if (!queue.length) return seen ? "ok" : lastStatus === "empty" ? "empty" : lastStatus === "setup" ? "setup" : "fail";
-    const frame = pinned == null ? queue[0] : queue[Math.min(pinned, queue.length - 1)];
+    const at = pinned == null ? nextIndex() : Math.min(pinned, queue.length - 1);
+    const frame = queue[at];
     const ok = await present(frame, animate);
     if (!alive) return "dead";
-    if (pinned == null) queue.shift();
+    if (pinned == null) queue.splice(at, 1);
     if (!ok) {
       if (pinned == null && queue.length) return step(false);
       return seen ? "ok" : "fail";
@@ -1349,9 +1483,18 @@ function createField(element, index, runSeed) {
 
   function destroy() {
     alive = false;
+    clearTimeout(playTimer);
   }
 
-  const api = { step, restart, destroy, seen: () => seen };
+  const api = {
+    start,
+    play,
+    restart,
+    destroy,
+    seen: () => seen,
+    result: () => result,
+    visible: () => slots.map((slot) => slot.photoId),
+  };
   fieldById.set(element.id, api);
   return api;
 }
@@ -1380,7 +1523,6 @@ function markReady() {
 
 async function build() {
   const gen = ++generation;
-  clearTimeout(timer);
   for (const field of fields) field.destroy();
   fields = [];
   fieldById = new Map();
@@ -1395,7 +1537,7 @@ async function build() {
   paintReadings();
   applyLocks();
   highlight();
-  const results = await Promise.all(fields.map((field) => field.step(false)));
+  const results = await Promise.all(fields.map((field) => field.start()));
   if (gen !== generation) return;
   showFieldMessage(results);
   markReady();
@@ -1403,17 +1545,7 @@ async function build() {
 }
 
 function schedule() {
-  clearTimeout(timer);
-  if (pinned != null) return;
-  const seconds = state?.settings?.intervalSec || 15;
-  timer = setTimeout(async () => {
-    const gen = generation;
-    const results = await Promise.all(fields.map((field) => field.step(true)));
-    if (gen !== generation) return;
-    showFieldMessage(results);
-    markReady();
-    schedule();
-  }, seconds * 1000);
+  for (const field of fields) field.play();
 }
 
 function wireEditor() {
