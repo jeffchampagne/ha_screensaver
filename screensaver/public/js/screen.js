@@ -225,7 +225,9 @@ function fitLine(widget, element) {
   node.style.fontSize = size ? `${size}px` : "";
   if (element.type === "indoor" && size) {
     const chip = widget.querySelector(".climate-chip");
-    if (chip) chip.style.fontSize = `${(size * 0.42).toFixed(2)}px`;
+    // On a narrow portrait screen the chip stays close to the width of the temperature.
+    const chipScale = orientation() === "portrait" ? 0.26 : 0.42;
+    if (chip) chip.style.fontSize = `${(size * chipScale).toFixed(2)}px`;
   }
   const mover = element.type === "indoor" ? widget.querySelector(".indoor-stack") : node;
   placeInk(widget, element, node, mover || node);
