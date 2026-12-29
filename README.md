@@ -70,6 +70,8 @@ The panel port is the port the server listens on. The add-on publishes 8787 on t
 
 The page looks ahead and tries, in order: one photo, two equal cells, two unequal cells, three equal cells, one wide photo plus a pair, then a two-by-two. It keeps the first arrangement where every photo loses at most about 8% and no Immich face box is cut. Otherwise it keeps the smallest crop still under about 15% with the faces intact. Past that, the photos are shown whole on a black mat. A slide is one composed frame. The default interval is 15 seconds.
 
+While a slide holds more than one photo, its photos are replaced one at a time. A photo slides out of its cell and a new one is already underneath. The order and the timing are random, and each photo stays up for about one interval. The slide directions come from the selected transitions, or any direction when none of those is a slide. A new photo has to suit the cell with its faces intact. After each photo has been replaced four times, or sooner when nothing else in the album fits, the page moves on to the next slide so photos of other shapes get a turn.
+
 ## Google TV
 
 `tv/` is a screensaver for a Google TV Streamer. Android starts it when the television is idle, and it loads this same page in a full-screen WebView. The address is typed on the device. The add-on is unchanged. See `tv/README.md`. The debug APK is `tv/ha-screensaver-debug.apk`.

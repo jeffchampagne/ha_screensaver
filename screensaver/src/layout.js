@@ -54,6 +54,33 @@ export function pickFrame(photos, screen) {
   return finish(closest, "fill");
 }
 
+// Picks one photo for a cell that is already on the screen.
+//
+// The crop limit is the loose line, or the crop the cell was first shown with
+// when that was larger. Faces stay whole. `skip` holds photos that must not be
+// used. `shown` lists photos already seen, most recent first. They come back
+// only when nothing else fits, longest ago first.
+export function pickCell(photos, screen, rect, { crop = 0, skip = [], shown = [] } = {}) {
+  if (!(screen?.width > 0) || !(screen?.height > 0) || !(rect?.w > 0) || !(rect?.h > 0)) return null;
+  const limit = Math.max(LOOSE_CROP, Number(crop) || 0) + 1e-4;
+  const banned = new Set(skip);
+  const recency = new Map(shown.map((id, index) => [id, shown.length - index]));
+  let best = null;
+  for (const photo of Array.isArray(photos) ? photos : []) {
+    if (!photo || !(photo.width > 0) || !(photo.height > 0) || banned.has(photo.id)) continue;
+    const cell = coverCell(photo, rect, screen);
+    if (cell.crop > limit || !cell.facesOk) continue;
+    const rank = [recency.get(photo.id) || 0, cell.facesClear ? 0 : 1, cell.crop <= LOOSE_CROP + 1e-9 ? 0 : 1];
+    if (!best || before(rank, best.rank)) best = { cell, rank };
+  }
+  return best ? publicCell(best.cell) : null;
+}
+
+function before(a, b) {
+  const index = a.findIndex((value, at) => value !== b[at]);
+  return index >= 0 && a[index] < b[index];
+}
+
 function finish(candidate, fit) {
   return {
     fit,
