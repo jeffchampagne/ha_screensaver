@@ -246,7 +246,11 @@ function textInk(node) {
   if (!(ascent > 0)) return null;
   const baseline = baselineOffset(fontSize, lineHeight);
   const left = Number.isFinite(metrics.actualBoundingBoxLeft) ? -metrics.actualBoundingBoxLeft : 0;
-  const right = Number.isFinite(metrics.actualBoundingBoxRight) ? metrics.actualBoundingBoxRight : node.getBoundingClientRect().width;
+  // The canvas measures without letter spacing, which would leave right-aligned text short of the edge.
+  const spacing = (parseFloat(style.letterSpacing) || 0) * Math.max(0, (node.textContent || "").length - 1);
+  const right = Number.isFinite(metrics.actualBoundingBoxRight)
+    ? metrics.actualBoundingBoxRight + spacing
+    : node.getBoundingClientRect().width;
   return {
     top: baseline - ascent,
     left,
